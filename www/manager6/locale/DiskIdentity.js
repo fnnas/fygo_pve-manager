@@ -1,6 +1,10 @@
 (() => {
     const translations = {
         zh_CN: {
+            'Use up to 16 printable ASCII characters.': '最多输入 16 个可打印 ASCII 字符。',
+            'Use up to 20 printable ASCII characters.': '最多输入 20 个可打印 ASCII 字符。',
+            'A blank serial number uses the disk ID. A disconnected USB disk uses its saved serial number when it reconnects.':
+                '留空时使用磁盘 ID 作为序列号。USB 磁盘重新连接时使用已保存的序列号。',
             'Custom information': '自定义信息',
             'From CID': '沿用 CID',
             'Product revision': '产品版本',
@@ -14,6 +18,10 @@
                 'NVMe 型号和固件版本需要 QEMU 支持。支持热插拔的硬盘盒重新接入时使用已保存的标识。直连 NVMe 和扩展坞内置控制器的标识需要完全关机再启动。',
         },
         zh_TW: {
+            'Use up to 16 printable ASCII characters.': '最多輸入 16 個可列印 ASCII 字元。',
+            'Use up to 20 printable ASCII characters.': '最多輸入 20 個可列印 ASCII 字元。',
+            'A blank serial number uses the disk ID. A disconnected USB disk uses its saved serial number when it reconnects.':
+                '留空時使用磁碟 ID 作為序號。USB 磁碟重新連線時使用已儲存的序號。',
             'Custom information': '自訂資訊',
             'From CID': '沿用 CID',
             'Product revision': '產品版本',

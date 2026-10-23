@@ -3,6 +3,7 @@ include ../../defines.mk
 BIOME ?= proxmox-biome
 
 JSSRC= 							\
+	locale/DiskLimits.js				\
 	locale/DiskIdentity.js					\
 	locale/EMMC.js					\
 	locale/SDCard.js					\
