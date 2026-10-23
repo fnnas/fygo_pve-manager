@@ -3,6 +3,8 @@ include ../../defines.mk
 BIOME ?= proxmox-biome
 
 JSSRC= 							\
+	locale/DiskIdentity.js					\
+	locale/EMMC.js					\
 	Parser.js					\
 	StateProvider.js				\
 	qemu/Architecture.js				\
@@ -263,6 +265,7 @@ JSSRC= 							\
 	qemu/Config.js					\
 	qemu/CreateWizard.js				\
 	qemu/DisplayEdit.js				\
+	qemu/DiskIdentity.js					\
 	qemu/HDEdit.js					\
 	qemu/HDEfi.js					\
 	qemu/HDTPM.js					\
