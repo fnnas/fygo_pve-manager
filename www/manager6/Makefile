@@ -5,6 +5,7 @@ BIOME ?= proxmox-biome
 JSSRC= 							\
 	locale/DiskIdentity.js					\
 	locale/EMMC.js					\
+	locale/SDCard.js					\
 	locale/NVMe.js					\
 	locale/CustomMachine.js				\
 	Parser.js					\
@@ -269,6 +270,7 @@ JSSRC= 							\
 	qemu/CreateWizard.js				\
 	qemu/DisplayEdit.js				\
 	qemu/NVMeEdit.js					\
+	qemu/SDCardEdit.js				\
 	qemu/DiskIdentity.js					\
 	qemu/HDEdit.js					\
 	qemu/HDEfi.js					\

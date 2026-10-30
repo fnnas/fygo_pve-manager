@@ -4,6 +4,7 @@ Ext.define('PVE.qemu.DiskIdentity', {
     // QEMU's default CID prefix, excluding CRC7 and the end bit.
     cardDefaults: {
         emmc: 'aa015851454d55212101deadbeef29',
+        sdcard: 'aa585951454d552101deadbeef0062',
     },
 
     cardCid: function (type, cid, values) {

@@ -31,6 +31,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
             nvmeProtection: false,
             nvmeSRIOV: false,
             isEMMC: false,
+            isSDCard: false,
         },
     },
 
@@ -46,6 +47,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
             vm.set('isVirtIO', value.match(/^virtio/));
             vm.set('isNVMe', value.match(/^nvme/));
             vm.set('isEMMC', value.match(/^emmc/));
+            vm.set('isSDCard', value.match(/^sdcard/));
 
             me.getView().updateEMMCDiskSizeField();
             me.fireIdChange();
@@ -83,6 +85,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 vm.set('isVirtIO', view.confid.match(/^virtio/));
                 vm.set('isNVMe', view.confid.match(/^nvme/));
                 vm.set('isEMMC', view.confid.match(/^emmc/));
+                vm.set('isSDCard', view.confid.match(/^sdcard/));
             }
         },
     },
@@ -202,6 +205,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
             emmcOptions.forEach((name) => delete me.drive[name]);
         }
 
+        PVE.qemu.SDCard.applyValues(me.drive, values, confid);
         PVE.qemu.NVMe.applyValues(me.drive, values, confid);
         params[confid] = PVE.Parser.printQemuDrive(me.drive);
 
@@ -308,9 +312,11 @@ Ext.define('PVE.qemu.HDInputPanel', {
         values.emmcAuthKey = drive['auth-key'] || '';
         values.emmcCid = drive.cid || '';
         values.cardModel = values.cardRevision = values.cardSerial = '';
-        if (/^emmc/.test(me.confid ?? '')) {
-            PVE.qemu.DiskIdentity.showCardIdentity(me, 'emmc', drive.cid);
+        const type = /^sdcard/.test(me.confid ?? '') ? 'sdcard' : 'emmc';
+        if (/^(?:emmc|sdcard)/.test(me.confid ?? '')) {
+            PVE.qemu.DiskIdentity.showCardIdentity(me, type, drive.cid);
         }
+        Object.assign(values, PVE.qemu.SDCard.loadValues(drive));
         Object.assign(values, PVE.qemu.NVMe.loadValues(drive));
 
         values.mbps_rd = drive.mbps_rd;
@@ -473,7 +479,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 reference: 'discard',
                 name: 'discard',
                 bind: {
-                    disabled: '{isEMMC}',
+                    disabled: '{isEMMC || isSDCard}',
                 },
             },
             {
@@ -501,7 +507,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 name: 'ssd',
                 clearOnDisable: true,
                 bind: {
-                    disabled: '{isVirtIO || isNVMe || isEMMC}',
+                    disabled: '{isVirtIO || isNVMe || isEMMC || isSDCard}',
                 },
             },
             {
@@ -661,8 +667,8 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 : true;
         };
 
-        const cardIdentityDisabled = '{!isEMMC}';
-        const identityDisabled = '{!isEMMC && !isNVMe}';
+        const cardIdentityDisabled = '{!isEMMC && !isSDCard}';
+        const identityDisabled = '{!isEMMC && !isSDCard && !isNVMe}';
         const nvmeIdentityFields = [];
         const nvmePanel = PVE.qemu.NVMe.createPanel(me, nvmeIdentityFields);
         const identityPanel = {
@@ -852,6 +858,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                         ],
                         getValues: () => ({}),
                     },
+                    PVE.qemu.SDCard.createPanel(),
                     nvmePanel,
                     {
                         title: gettext('Bandwidth'),
