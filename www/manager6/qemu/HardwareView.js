@@ -292,7 +292,14 @@ Ext.define('PVE.qemu.HardwareView', {
                 header: gettext('Hard Disk') + ' (' + confid + ')',
                 cdheader: gettext('CD/DVD Drive') + ' (' + confid + ')',
                 cloudheader: gettext('CloudInit Drive') + ' (' + confid + ')',
-                renderer: Ext.htmlEncode,
+                renderer: (value) => {
+                    const drive = PVE.Parser.parseQemuDrive(confid, value);
+                    const rendered = Ext.htmlEncode(value);
+                    if (PVE.Parser.parseBoolean(drive?.disconnected)) {
+                        return rendered + ' (' + Ext.htmlEncode(gettext('Disconnected')) + ')';
+                    }
+                    return rendered;
+                },
             };
         });
         for (let i = 0; i < PVE.Utils.hardware_counts.net; i++) {
@@ -380,7 +387,10 @@ Ext.define('PVE.qemu.HardwareView', {
                                   if (!dock.parent && !dock.host) {
                                       return gettext('No upstream connection');
                                   }
-                                  return Ext.htmlEncode(value);
+                                  const status = PVE.Parser.parseBoolean(dock.disconnected)
+                                      ? ' (' + gettext('Disconnected') + ')'
+                                      : '';
+                                  return Ext.htmlEncode(value + status);
                               }
                             : Ext.htmlEncode,
                 };

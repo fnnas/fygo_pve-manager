@@ -73,7 +73,7 @@ Ext.define('PVE.qemu.SDCard', {
                 {
                     xtype: 'displayfield',
                     value: gettext(
-                        'Leave CID empty to use the QEMU default. Custom CID requires sd-card.cid support. With this SDHCI controller, Linux reports the last CID byte as 00. Shut down and start the VM to apply device, CID, specification or capacity changes; device hotplug is unavailable.',
+                        'Leave CID empty to use the QEMU default. Custom CID requires sd-card.cid support. With this SDHCI controller, Linux reports the last CID byte as 00. With disk hotplug enabled on machine versions 10 or newer, use Disconnect to eject or reinsert a non-boot SD card. Unmount it in the guest first. Changes to the reader, CID, specification or capacity require a shutdown and start.',
                     ),
                 },
                 {
