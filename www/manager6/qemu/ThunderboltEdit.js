@@ -157,7 +157,11 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                 }
                 const [host, port] = values.connection.split(':');
                 const target = /^tbdock/.test(host) ? 'parent' : 'host';
-                return { [me.confid]: PVE.Parser.printPropertyString({ [target]: host, port }) };
+                const dock = { [target]: host, port };
+                if (values.disconnected) {
+                    dock.disconnected = 1;
+                }
+                return { [me.confid]: PVE.Parser.printPropertyString(dock) };
             },
             items: [
                 {
@@ -171,7 +175,19 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                     value: isDock ? 'unbound' : 'usb4-generic',
                 },
                 ...(isDock
-                    ? []
+                    ? [
+                          {
+                              xtype: 'proxmoxcheckbox',
+                              name: 'disconnected',
+                              fieldLabel: gettext('Disconnect'),
+                              autoEl: {
+                                  tag: 'div',
+                                  'data-qtip': gettext(
+                                      'Reserve the upstream port. Unmount disks in this dock and its downstream devices before disconnecting.',
+                                  ),
+                              },
+                          },
+                      ]
                     : [
                           {
                               xtype: 'displayfield',
@@ -200,6 +216,11 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
             };
             me.mon(field, 'change', (_field, model) => updateDescription(model));
             updateDescription(field.getValue());
+        } else {
+            const disconnect = panel.down('field[name=disconnected]');
+            me.mon(field, 'change', (_field, connection) =>
+                disconnect.setDisabled(connection === 'unbound'),
+            );
         }
         me.load({
             success: ({ result }) => {
@@ -229,6 +250,9 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                     field.setComboItems([['unbound', gettext('No upstream connection')], ...choices]);
                     const connection = me.isCreate ? (choices[0]?.[0] ?? 'unbound') : saved;
                     field.setValue(connection);
+                    const disconnect = panel.down('field[name=disconnected]');
+                    disconnect.setDisabled(connection === 'unbound');
+                    disconnect.setValue(!!upstream && PVE.Parser.parseBoolean(value.disconnected));
                 } else {
                     const value = PVE.Parser.parsePropertyString(config[me.confid], 'model');
                     field.setValue(value.model ?? 'usb4-generic');
