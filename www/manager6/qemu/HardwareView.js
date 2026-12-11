@@ -418,6 +418,22 @@ Ext.define('PVE.qemu.HardwareView', {
                 );
             },
         };
+        rows.ups0 = {
+            group: 37,
+            iconCls: 'plug',
+            editor: caps.vms['VM.Config.HWType'] ? 'PVE.qemu.UPSEdit' : undefined,
+            never_delete: !caps.vms['VM.Config.HWType'],
+            header: gettext('USB UPS'),
+            renderer: (value) => {
+                const ups = PVE.Parser.parsePropertyString(value);
+                const status = PVE.Parser.parseBoolean(ups.disconnected)
+                    ? gettext('Disconnected')
+                    : PVE.Parser.parseBoolean(ups.online, true)
+                      ? gettext('Utility power available')
+                      : gettext('Running on battery');
+                return Ext.htmlEncode(`${ups.model ?? 'Virtual USB UPS'}, ${status}, ${ups.charge ?? 100}%`);
+            },
+        };
         rows.audio0 = {
             group: 40,
             iconCls: 'volume-up',
@@ -829,6 +845,7 @@ Ext.define('PVE.qemu.HardwareView', {
                     nodename,
                 ) === 'x86_64';
             me.down('#addBattery').setDisabled(!batteryAllowed || isAtLimit('battery'));
+            me.down('#addUPS').setDisabled(noVMConfigHWTypePerm || isAtLimit('ups'));
             me.down('#addAudio').setDisabled(noVMConfigHWTypePerm || isAtLimit('audio'));
             me.down('#addSerial').setDisabled(noVMConfigHWTypePerm || isAtLimit('serial'));
             me.down('#addNet').setDisabled(noVMConfigNetPerm || isAtLimit('net'));
@@ -997,6 +1014,12 @@ Ext.define('PVE.qemu.HardwareView', {
                                 itemId: 'addBattery',
                                 iconCls: 'fa fa-fw fa-battery-three-quarters',
                                 handler: editorFactory('BatteryEdit'),
+                            },
+                            {
+                                text: gettext('USB UPS'),
+                                itemId: 'addUPS',
+                                iconCls: 'fa fa-fw fa-plug',
+                                handler: editorFactory('UPSEdit'),
                             },
                             {
                                 text: gettext('Serial Port'),
