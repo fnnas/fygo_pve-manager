@@ -1828,6 +1828,7 @@ Ext.define('PVE.Utils', {
         },
 
         hardware_counts: {
+            battery: 1,
             thunderbolt: 2,
             tbdock: 4,
             net: 32,

@@ -184,6 +184,9 @@ Ext.define('PVE.qemu.HardwareView', {
                 defaultValue: '',
                 renderer: PVE.Utils.render_kvm_vga_driver,
             },
+            acpi: {
+                visible: false,
+            },
             machine: {
                 header: gettext('Machine'),
                 editor: caps.vms['VM.Config.HWType'] ? 'PVE.qemu.MachineEdit' : undefined,
@@ -396,6 +399,25 @@ Ext.define('PVE.qemu.HardwareView', {
                 };
             }
         }
+        rows.battery0 = {
+            group: 36,
+            iconCls: 'battery-three-quarters',
+            editor: caps.vms['VM.Config.HWType'] ? 'PVE.qemu.BatteryEdit' : undefined,
+            never_delete: !caps.vms['VM.Config.HWType'],
+            header: gettext('Battery'),
+            renderer: (value) => {
+                const battery = PVE.Parser.parsePropertyString(value, 'type');
+                const full = battery['full-capacity'] ?? battery['design-capacity'] ?? 50000;
+                const remaining = battery['remaining-capacity'] ?? full;
+                return Ext.htmlEncode(
+                    PVE.qemu.BatteryEdit.interfaceName(battery.type) +
+                        ', ' +
+                        (PVE.Parser.parseBoolean(battery.disconnected)
+                            ? gettext('Disconnected')
+                            : `${remaining} / ${full} mWh`),
+                );
+            },
+        };
         rows.audio0 = {
             group: 40,
             iconCls: 'volume-up',
@@ -799,6 +821,14 @@ Ext.define('PVE.qemu.HardwareView', {
                 ) === 'x86_64';
             me.down('#addThunderbolt').setDisabled(!thunderboltAllowed || isAtLimit('thunderbolt'));
             me.down('#addThunderboltDock').setDisabled(!thunderboltAllowed || isAtLimit('tbdock'));
+            const batteryAllowed =
+                !noVMConfigHWTypePerm &&
+                PVE.Parser.parseBoolean(String(me.getObjectValue('acpi', 1, true))) &&
+                PVE.qemu.Architecture.getGuestArchitecture(
+                    me.getObjectValue('arch', undefined, true),
+                    nodename,
+                ) === 'x86_64';
+            me.down('#addBattery').setDisabled(!batteryAllowed || isAtLimit('battery'));
             me.down('#addAudio').setDisabled(noVMConfigHWTypePerm || isAtLimit('audio'));
             me.down('#addSerial').setDisabled(noVMConfigHWTypePerm || isAtLimit('serial'));
             me.down('#addNet').setDisabled(noVMConfigNetPerm || isAtLimit('net'));
@@ -961,6 +991,12 @@ Ext.define('PVE.qemu.HardwareView', {
                                 iconCls: 'pve-itype-icon-pci',
                                 disabled: true,
                                 handler: editorFactory('ThunderboltEdit', { dock: true }),
+                            },
+                            {
+                                text: gettext('Battery'),
+                                itemId: 'addBattery',
+                                iconCls: 'fa fa-fw fa-battery-three-quarters',
+                                handler: editorFactory('BatteryEdit'),
                             },
                             {
                                 text: gettext('Serial Port'),
