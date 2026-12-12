@@ -278,6 +278,7 @@ JSSRC= 							\
 	qemu/DisplayEdit.js				\
 	qemu/NVMeEdit.js					\
 	qemu/ThunderboltEdit.js				\
+	qemu/ThunderboltPeerEdit.js			\
 	qemu/BatteryEdit.js				\
 	qemu/UPSEdit.js					\
 	qemu/SDCardEdit.js				\

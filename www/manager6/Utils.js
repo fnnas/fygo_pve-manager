@@ -1832,6 +1832,7 @@ Ext.define('PVE.Utils', {
             ups: 1,
             thunderbolt: 2,
             tbdock: 4,
+            tbpeer: 4,
             net: 32,
             usb: 14,
             usb_old: 5,

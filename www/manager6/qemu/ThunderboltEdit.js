@@ -84,7 +84,10 @@ Ext.define('PVE.qemu.Thunderbolt', {
         const occupied = new Set();
         const docks = {};
         Object.entries(config).forEach(([key, value]) => {
-            if (/^tbdock\d+$/.test(key) && value) {
+            if (/^tbpeer\d+$/.test(key) && value && key !== confid) {
+                const peer = PVE.Parser.parsePropertyString(value);
+                occupied.add(peer.host + ':' + peer.port);
+            } else if (/^tbdock\d+$/.test(key) && value) {
                 const dock = PVE.Parser.parsePropertyString(value);
                 docks[key] = dock;
                 if (key !== confid) {

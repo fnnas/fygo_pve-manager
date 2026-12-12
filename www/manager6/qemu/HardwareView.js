@@ -373,18 +373,23 @@ Ext.define('PVE.qemu.HardwareView', {
         for (const [type, name] of [
             ['thunderbolt', gettext('Thunderbolt Controller')],
             ['tbdock', gettext('Thunderbolt Dock')],
+            ['tbpeer', gettext('Thunderbolt Bridge')],
         ]) {
             for (let i = 0; i < PVE.Utils.hardware_counts[type]; i++) {
                 const confid = type + i;
                 rows[confid] = {
                     group: 31,
-                    order: type === 'thunderbolt' ? i : 2 + i,
+                    order: { thunderbolt: 0, tbdock: 2, tbpeer: 6 }[type] + i,
                     tdCls: 'pve-itype-icon-pci',
-                    editor: caps.vms['VM.Config.HWType'] ? 'PVE.qemu.ThunderboltEdit' : undefined,
+                    editor: caps.vms['VM.Config.HWType']
+                        ? type === 'tbpeer' ? 'PVE.qemu.ThunderboltPeerEdit' : 'PVE.qemu.ThunderboltEdit'
+                        : undefined,
                     never_delete: !caps.vms['VM.Config.HWType'],
                     header: name + ' (' + confid + ')',
                     renderer:
-                        type === 'tbdock'
+                        type === 'tbpeer'
+                            ? PVE.qemu.ThunderboltPeerEdit.renderPeer
+                            : type === 'tbdock'
                             ? (value) => {
                                   const dock = PVE.Parser.parsePropertyString(value);
                                   if (!dock.parent && !dock.host) {
@@ -727,6 +732,19 @@ Ext.define('PVE.qemu.HardwareView', {
                 return msg;
             },
             handler: function (btn, e, rec) {
+                if (/^tbpeer[0-3]$/.test(rec.data.key)) {
+                    me.setLoading(true);
+                    PVE.qemu.ThunderboltPeerEdit.removePair(nodename, vmid, rec.data.key,
+                        me.getObjectValue(rec.data.key, '', true))
+                        .catch((error) => Ext.Msg.alert(gettext('Error'), Ext.htmlEncode(error.message)))
+                        .finally(() => {
+                            if (!me.destroyed) {
+                                me.setLoading(false);
+                                me.reload();
+                            }
+                        });
+                    return;
+                }
                 let params = { delete: rec.data.key };
                 if (btn.RESTMethod === 'POST') {
                     params.background_delay = 5;
@@ -837,6 +855,7 @@ Ext.define('PVE.qemu.HardwareView', {
                 ) === 'x86_64';
             me.down('#addThunderbolt').setDisabled(!thunderboltAllowed || isAtLimit('thunderbolt'));
             me.down('#addThunderboltDock').setDisabled(!thunderboltAllowed || isAtLimit('tbdock'));
+            me.down('#addThunderboltPeer').setDisabled(!thunderboltAllowed || isAtLimit('tbpeer'));
             const batteryAllowed =
                 !noVMConfigHWTypePerm &&
                 PVE.Parser.parseBoolean(String(me.getObjectValue('acpi', 1, true))) &&
@@ -1008,6 +1027,13 @@ Ext.define('PVE.qemu.HardwareView', {
                                 iconCls: 'pve-itype-icon-pci',
                                 disabled: true,
                                 handler: editorFactory('ThunderboltEdit', { dock: true }),
+                            },
+                            {
+                                text: gettext('Thunderbolt Bridge'),
+                                itemId: 'addThunderboltPeer',
+                                iconCls: 'fa fa-fw fa-exchange',
+                                disabled: true,
+                                handler: editorFactory('ThunderboltPeerEdit'),
                             },
                             {
                                 text: gettext('Battery'),
