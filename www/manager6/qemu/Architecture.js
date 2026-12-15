@@ -62,25 +62,21 @@ Ext.define('PVE.qemu.Architecture', {
         aarch64: ['__default__'], // __default__ is virt
     },
 
-    customMachines: {
-        'azw-me-pro-6': { name: 'azw-me-pro', base: 'q35', version: '11.0' },
+    getCustomMachine: function (machine, nodename) {
+        const board = PVE.qemu.Board.profile({ machine, nodename });
+        return board && { ...board, name: board.alias ?? board.name };
     },
 
-    getCustomMachine: function (machine) {
-        let type = PVE.Parser.parsePropertyString(machine, 'type')?.type;
-        return PVE.qemu.Architecture.customMachines[type?.replace(/\+pve0$/, '')];
-    },
-
-    isQ35Machine: function (machine) {
+    isQ35Machine: function (machine, nodename) {
         let type = PVE.Parser.parsePropertyString(machine, 'type')?.type;
         return (
             !!type?.includes('q35') ||
-            PVE.qemu.Architecture.getCustomMachine(machine)?.base === 'q35'
+            PVE.qemu.Architecture.getCustomMachine(machine, nodename)?.base === 'q35'
         );
     },
 
     customMachineHint: gettext(
-        'azw-me-pro uses a fixed Q35 platform with NVMe controller slots nvme0 to nvme2 and six shared SATA/IDE ports. Requires the matching custom QEMU. UEFI is recommended.',
+        'Onboard devices are fixed by the board profile. UEFI is recommended.',
     ),
 
     allowedBusses: {

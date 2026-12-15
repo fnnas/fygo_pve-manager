@@ -38,17 +38,18 @@ Ext.define('PVE.form.ControllerSelector', {
 
     updateVMConfig: function (vmconfig) {
         let me = this;
-        me.vmconfig = Ext.apply({}, vmconfig);
+        me.vmconfig = { ...vmconfig, nodename: me.nodename ?? vmconfig?.nodename };
 
         const arch = PVE.qemu.Architecture.getGuestArchitecture(vmconfig.arch, me.nodename);
         me.down('field[name=controller]').setCategory(arch);
+        PVE.qemu.Board.refresh(me, me.getComponent('deviceid').getValue());
         me.down('field[name=deviceid]').validate();
     },
 
     setVMConfig: function (vmconfig, autoSelect) {
         let me = this;
 
-        me.vmconfig = Ext.apply({}, vmconfig);
+        me.vmconfig = { ...vmconfig, nodename: me.nodename ?? vmconfig?.nodename };
 
         let bussel = me.down('field[name=controller]');
         let deviceid = me.down('field[name=deviceid]');
@@ -58,9 +59,13 @@ Ext.define('PVE.form.ControllerSelector', {
         bussel.setCategory(arch);
         if (autoSelect === 'cdrom') {
             let [controller, id] = PVE.qemu.Architecture.defaultCDDrive[arch];
-            if (!Ext.isDefined(me.vmconfig[`${controller}${id}`])) {
+            const available = controller !== 'sata' || PVE.qemu.Board.sata(me.vmconfig).some(
+                (port) => port.index === id && !port.drive,
+            );
+            if (available && !Ext.isDefined(me.vmconfig[`${controller}${id}`])) {
                 bussel.setValue(controller);
                 deviceid.setValue(id);
+                PVE.qemu.Board.refresh(me, id);
                 return;
             }
             clist = arch === 'x86_64' ? ['sata', 'ide', 'scsi'] : ['ide', 'scsi', 'sata'];
@@ -73,6 +78,7 @@ Ext.define('PVE.form.ControllerSelector', {
 
         me.setToFree(clist, bussel, deviceid);
 
+        PVE.qemu.Board.refresh(me, deviceid.getValue());
         deviceid.validate();
     },
 
@@ -115,6 +121,7 @@ Ext.define('PVE.form.ControllerSelector', {
                             let field = me.down('field[name=deviceid]');
                             me.setToFree([value], undefined, field);
                             field.setMaxValue(PVE.Utils.diskControllerMaxIDs[value] - 1);
+                            PVE.qemu.Board.refresh(me, field.getValue());
                             field.validate();
                         },
                     },
@@ -133,6 +140,15 @@ Ext.define('PVE.form.ControllerSelector', {
                             return undefined;
                         }
                         let controller = me.down('field[name=controller]').getValue();
+                        if (controller === 'ide' && PVE.qemu.Board.profile(me.vmconfig)?.base === 'q35' &&
+                            !PVE.qemu.Board.sata(me.vmconfig).some((port) => !port.drive)) {
+                            return gettext('No free SATA port');
+                        }
+                        if (controller === 'sata' && !PVE.qemu.Board.sata({ ...me.vmconfig, nodename: me.nodename ?? me.vmconfig.nodename }).some(
+                            (port) => port.index === Number(value) && !port.drive,
+                        )) {
+                            return gettext('No free SATA port');
+                        }
                         let confid = controller + value;
                         if (Ext.isDefined(me.vmconfig[confid])) {
                             return 'This device is already in use.';
@@ -140,10 +156,38 @@ Ext.define('PVE.form.ControllerSelector', {
                         return true;
                     },
                 },
+                ...['physical', 'port'].map((itemId) => ({
+                    xtype: 'proxmoxKVComboBox',
+                    itemId,
+                    flex: 3,
+                    hidden: true,
+                    disabled: true,
+                    allowBlank: false,
+                    submitValue: false,
+                    comboItems: [],
+                    matchFieldWidth: false,
+                    listeners: {
+                        change(field, value) {
+                            if (me.updatingBoard || Ext.isEmpty(value)) {
+                                return;
+                            }
+                            if (itemId === 'physical') {
+                                PVE.qemu.Board.refresh(me, undefined, value);
+                            } else {
+                                me.getComponent('deviceid').setValue(Number(value));
+                            }
+                        },
+                    },
+                })),
             ],
         });
 
         me.callParent();
+        PVE.qemu.Board.load(me.nodename, () => {
+            if (!me.destroyed) {
+                PVE.qemu.Board.refresh(me, me.getComponent('deviceid').getValue());
+            }
+        });
 
         if (me.selectFree) {
             me.setVMConfig(me.vmconfig);

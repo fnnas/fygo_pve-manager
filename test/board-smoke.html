@@ -1,0 +1,151 @@
+<!doctype html><meta charset="utf-8"><pre id="result">running</pre>
+<!-- In a test checkout provide ext.js and entries.js beside this file. entries.js assigns the machine API array to window.testEntries. -->
+<script src="entries.js"></script>
+<script>
+window.onerror=(msg,src,l,c,e)=>document.getElementById('result').textContent=String(e?.stack||msg);
+const entries=window.testEntries;
+const Proxmox={defaultLang:location.hash.slice(1),Utils:{API2Request:o=>o.success({result:{data:entries}})}};
+const gettext=k=>globalThis.__proxmox_i18n_msgcat__[k]?.[0]||k;
+globalThis.__proxmox_i18n_msgcat__={};globalThis.fnv31a=k=>k;
+</script>
+<script src="ext.js"></script>
+<script src="../www/manager6/locale/CustomMachine.js"></script>
+<script src="../www/manager6/Parser.js"></script>
+<script src="../www/manager6/qemu/Architecture.js"></script>
+<script src="../www/manager6/qemu/OSPanel.js"></script>
+<script src="../www/manager6/form/ControllerSelector.js"></script>
+<script src="../www/manager6/qemu/Board.js"></script>
+<script src="../www/manager6/qemu/BoardEdit.js"></script>
+<script src="../www/manager6/form/QemuCustomMachineSelector.js"></script>
+<script src="../www/manager6/qemu/HardwareSimulation.js"></script>
+<script>
+Ext.onReady(()=>{
+ const assert=(x,t)=>{if(!x)throw new Error(t)};
+
+ PVE.Utils={diskControllerMaxIDs:{sata:32}};
+ Ext.state.Manager.set('GuiCap',{vms:{'VM.Config.HWType':true,'VM.Config.Disk':true}});
+ const b=PVE.qemu.Board;
+ PVE.qemu.Architecture.getNodeArchitecture=()=> 'x86_64';
+ const box=Ext.create('PVE.form.QemuCustomMachineSelector',{renderTo:Ext.getBody(),nodename:'local',arch:'x86_64',name:'machine'});
+ assert(box.store.getCount()===62,'count');
+ assert(box.fieldLabel===({zh_CN:'自定义机型',zh_TW:'自訂機型'}[Proxmox.defaultLang]||'Custom machine'),'locale');
+ for(const e of entries){
+   box.setValue(e.id);
+   assert(box.isValid()&&box.getSubmitValue()===e.id,e.id);
+   const config={nodename:'local',machine:box.getSubmitValue()};
+   assert(b.devices(config).every(d=>d.fixed),e.id);
+   assert(b.devices(config).some(d=>d.type==='fnoscheck'),e.id);
+   const sata=b.sata(config);
+   assert(sata.length===new Set(sata.map(s=>s.index)).size,e.id);
+   for(const s of sata){
+     const key='sata'+s.index;
+     assert(b.sata({...config,[key]:'local:1'}).find(a=>a.index===s.index).drive===key,key);
+   }
+   const bus={setValue(v){this.value=v},setCategory(){}};
+   const number={getValue(){return this.value},setValue(v){this.value=v},validate(){}};
+   const selector={nodename:'local',down:key=>key.includes('controller')?bus:number,
+     filterListByArchitecture:list=>list,setToFree(){bus.value='fallback'}};
+   PVE.form.ControllerSelector.prototype.setVMConfig.call(selector,config,'cdrom');
+   assert(bus.value===(sata.some(s=>s.index===2)?'sata':'fallback'),e.id+' CD selector');
+   const [cd,driver]=b.wizardCDs({...config,arch:'x86_64'});
+   assert(cd!==driver && [cd,driver].every(k=>k.startsWith('scsi')||sata.some(s=>k==='sata'+s.index)),e.id+' dual CD');
+   assert(cd===(sata.length>=3?'sata2':sata.length===2?'sata1':'scsi2'),e.id+' install CD');
+   const nv=b.storagePorts(config).nvme;
+   const rows={};
+   const destinations=[];
+   const view={pveSelNode:{data:{node:'local'}},rows,down:()=>box,
+     boardEditor:(editor,options)=>{destinations.push({editor,...options});return ()=>{}}};
+   const store=Ext.create('Ext.data.Store',{fields:['key','value'],data:[{key:'machine',value:e.id}]});
+   b.hardware(view,store);
+   const onboardUSB=b.storagePorts(config).usb.filter(([k])=>!k.startsWith('usbdisk-xhci:'));
+   for(const [key] of onboardUSB){
+     assert(rows['port-usbdisk-'+key]?.boardAction,e.id+' USB port '+key);
+     assert(!b.storagePorts({...config,usbdisk0:'local:1,usb-port='+key}).usb.some(([k])=>k===key),'USB taken');
+   }
+   for(const [key] of nv){
+     assert(rows['port-nvme-'+key]?.boardAction,e.id+' NVMe slot '+key);
+     const owner='local:1,nvme-slot='+key+',nvme-controller=0';
+     const taken=b.storagePorts({...config,nvme0:owner,nvme1:'local:2,nvme-controller=0',nvme2:'local:3,nvme-dock=dock0'}).nvme;
+     assert(taken.length===nv.length-1&&!taken.some(([k])=>k===key),'owner slot '+key);
+   }
+   for(const [bus,key] of [['nvme',nv[0]?.[0]],['usbdisk',onboardUSB[0]?.[0]]]){
+     if(key===undefined)continue;
+     destinations.length=0;
+     rows['port-'+bus+'-'+key].boardAction();
+     assert(destinations.length===2&&destinations.every(x=>x.editor==='HDEdit'&&x.boardBus===bus&&x.boardPort===key),e.id+' attach '+bus);
+     Ext.menu.Manager.hideAll();
+   }
+   store.destroy();
+   assert(nv.length===e.profile.devices.filter(d=>/^nvme[0-9]+$/.test(d.slot)).length,e.id);
+ }
+ assert(b.wizardCDs({arch:'aarch64'}).join()==='scsi2,ide0','ARM');
+ assert(b.wizardCDs({arch:'x86_64'}).join()==='sata2,sata0','standard');
+ for(const query of ['ME Pro T-6','Intel(R) N95','cf500']){
+   box.doQuery(query,false);
+   assert(box.store.getCount()>0,'search '+query);
+ }
+ assert(box.store.getCount()===2,'search');
+ const vm=Ext.create('Ext.app.ViewModel',{data:{current:{boardEnabled:false,boardId:''}}});
+ const panel=PVE.qemu.OSPanel.prototype;
+ const cdSelector={};
+ const os={arch:'x86_64',boardNode:'local',getController:()=>({getViewModel:()=>vm}),lookup:()=>cdSelector,updateCDs:panel.updateCDs};
+ vm.bind('{current.boardEnabled ? current.boardId : null}',v=>panel.setBoard.call(os,v));
+ vm.notify();
+ vm.set('current.boardEnabled',true);
+ for(const e of entries){
+   vm.set('current.boardId',e.id);vm.notify();
+   const count=b.sata({machine:e.id,nodename:'local'}).length;
+   assert(cdSelector.confid===(count>=3?'sata2':count===2?'sata1':'scsi2'),e.id+' CD binding');
+   assert(vm.get('current.isoConfig')===cdSelector.confid&&vm.get('current.driverIsoConfig')===(count?'sata0':'scsi3'),'wizard state');
+ }
+ vm.set('current.boardEnabled',false);vm.notify();
+ assert(cdSelector.confid==='sata2','leave board');
+ vm.destroy();
+ assert(gettext('Reboot button')===({zh_CN:'重启键',zh_TW:'重新啟動鍵'}[Proxmox.defaultLang]||'Reboot button'),'reboot locale');
+ const originalRequest=Proxmox.Utils.API2Request;
+ let pending,completed=0,requests=0;
+ Proxmox.Utils.API2Request=options=>{pending=options;requests++};
+ b.load('second',()=>completed++);
+ b.load('second',()=>completed++);
+ assert(requests===1,'coalesce');
+ b.remember(entries,'second');
+ pending.callback(null,true,{result:{data:[]}});
+ assert(completed===2&&b.profile({nodename:'second',machine:entries[0].id}),'stale probe');
+ b.loadedAt.second-=31000;
+ b.load('second',()=>completed++);
+ pending.callback(null,false,{});
+ assert(!b.profile({nodename:'second',machine:entries[0].id})&&completed===3,'expired node');
+ assert(b.profile({nodename:'local',machine:entries[0].id}),'node isolation');
+ Proxmox.Utils.API2Request=originalRequest;
+ const c={components:b.encode(JSON.stringify([{type:'it5570',id:'test'}]))};
+ assert(b.extras(c)[0].id==='test','addon');
+ assert(PVE.qemu.BoardEdit.menu({}).menu.length>=10,'menu');
+ let saved;const calls=[];
+ Proxmox.Utils.API2Request=o=>{saved=o;calls.push(o);o.success({result:{data:{running:false}}})};
+ const view={reload(){}};
+ const edit=PVE.qemu.BoardEdit;
+ edit.edit(view,{type:'pm1'},'/config',{machine:'q35',digest:'one'});
+ const win=Ext.WindowManager.getActive();
+ win.down('numberfield').setValue(6208);
+ const ok=win.query('button').find(v=>v.text===gettext('OK'));
+ ok.handler();
+ assert(saved.method==='PUT'&&saved.params.digest==='one','save');
+ assert(b.extras(saved.params)[0].addr===6208,'payload');
+ const ecConfig={nodename:'local',machine:'lenovo-minix',superio:b.encode(JSON.stringify({'vin1-mv':975}))};
+ edit.edit(view,b.devices(ecConfig).find(d=>d.type==='it5570'),'/config',ecConfig);
+ const ecwin=Ext.WindowManager.getActive();
+ const rpm=ecwin.down('[name=fan2-rpm]');
+ rpm.setValue(32);assert(!rpm.isValid(),'EC low speed');
+ rpm.setValue(2150);
+ ecwin.query('button').find(v=>v.text===gettext('OK')).handler();
+ const ecInputs=JSON.parse(b.decode(saved.params.superio));
+ assert(ecInputs['fan2-rpm']===2150&&ecInputs['vin1-mv']===975&&!saved.params.components,'EC inputs');
+ const hw=Ext.create('PVE.qemu.HardwareSimulation',{renderTo:Ext.getBody(),baseUrl:'/hardware',width:900,height:430});
+ assert(hw.items.getCount()===2,'simulation');
+ const reset=hw.down('#restoreAll');
+ reset.handler();
+ assert(calls.some(o=>o.url==='/hardware/components/all/action'&&o.params.action==='restore'),'runtime');
+ hw.destroy();
+ document.getElementById('result').textContent='PASS '+box.fieldLabel+' '+entries.length;
+});
+</script>

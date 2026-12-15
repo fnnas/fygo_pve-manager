@@ -9,6 +9,8 @@ Ext.define('PVE.qemu.CreateWizard', {
             current: {
                 scsihw: '',
                 architecture: '',
+                boardEnabled: false,
+                boardId: '',
             },
         },
         formulas: {
@@ -225,6 +227,8 @@ Ext.define('PVE.qemu.CreateWizard', {
             title: gettext('OS'),
             bind: {
                 arch: '{current.architecture}',
+                board: '{current.boardEnabled ? current.boardId : null}',
+                boardNode: '{nodename}',
             },
         },
         {
@@ -246,6 +250,7 @@ Ext.define('PVE.qemu.CreateWizard', {
             title: gettext('CPU'),
             bind: {
                 arch: '{current.architecture}',
+                customBoard: '{current.boardEnabled}',
             },
         },
         {

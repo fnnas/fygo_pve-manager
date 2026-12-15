@@ -26,7 +26,7 @@ Ext.define('PVE.qemu.SystemInputPanel', {
     onGetValues: function (values) {
         if (values.machine === '__custom__') {
             values.machine = values.custom_machine;
-            if (!PVE.qemu.Architecture.getCustomMachine(values.machine)) {
+            if (!PVE.qemu.Architecture.getCustomMachine(values.machine, this.getViewModel().get('nodename'))) {
                 throw gettext('No custom machine is available on this node.');
             }
         }
@@ -149,10 +149,20 @@ Ext.define('PVE.qemu.SystemInputPanel', {
                 category: '{current.architecture}',
                 value: '{machineType}',
             },
+            listeners: {
+                change(field, value) {
+                    field.lookupViewModel().set('current.boardEnabled', value === '__custom__');
+                },
+            },
         },
         {
             xtype: 'pveQemuCustomMachineSelector',
             name: 'custom_machine',
+            listeners: {
+                change(field, value) {
+                    field.lookupViewModel().set('current.boardId', value);
+                },
+            },
             hidden: true,
             disabled: true,
             bind: {

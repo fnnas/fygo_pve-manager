@@ -11,16 +11,30 @@ Ext.define('PVE.qemu.OSPanel', {
     },
 
     setArch: function (arch) {
-        let me = this;
-        let defaultCD = PVE.qemu.Architecture.defaultCDDrive;
-        let [controller, id] = defaultCD[arch] ?? defaultCD.x86_64;
-        let vm = me.getController().getViewModel();
-        let conf = `${controller}${id}`;
-        vm.set('current.isoConfig', conf);
-        me.lookup('cdSelector').confid = conf;
-        let driverCD = PVE.qemu.Architecture.defaultDriverCDDrive;
-        let [driverController, driverId] = driverCD[arch] ?? driverCD.x86_64;
-        vm.set('current.driverIsoConfig', `${driverController}${driverId}`);
+        this.arch = arch;
+        this.updateCDs();
+    },
+
+    setBoard: function (machine) {
+        this.board = machine;
+        this.updateCDs();
+    },
+
+    setBoardNode: function (node) {
+        this.boardNode = node;
+        this.updateCDs();
+    },
+
+    updateCDs: function () {
+        const vm = this.getController().getViewModel();
+        const [install, driver] = PVE.qemu.Board.wizardCDs({
+            arch: this.arch,
+            machine: this.board,
+            nodename: this.boardNode,
+        });
+        vm.set('current.isoConfig', install);
+        vm.set('current.driverIsoConfig', driver);
+        this.lookup('cdSelector').confid = install;
     },
 
     controller: {

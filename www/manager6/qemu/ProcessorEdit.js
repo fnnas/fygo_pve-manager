@@ -6,6 +6,14 @@ Ext.define('PVE.qemu.ProcessorInputPanel', {
 
     insideWizard: false,
 
+    setCustomBoard: function (enabled) {
+        const field = this.lookup('coretemp');
+        if (this.insideWizard && field && !field.isDirty()) {
+            field.setValue(Boolean(enabled));
+            field.resetOriginalValue();
+        }
+    },
+
     viewModel: {
         data: {
             socketCount: 1,
@@ -37,6 +45,9 @@ Ext.define('PVE.qemu.ProcessorInputPanel', {
     onGetValues: function (values) {
         let me = this;
         let cpuunitsDefault = me.getViewModel().get('cpuunitsDefault');
+        if (me.arch === 'aarch64' || !me.lookup('coretemp').isDirty()) {
+            delete values.coretemp;
+        }
 
         if (Array.isArray(values.delete)) {
             values.delete = values.delete.join(',');
@@ -116,6 +127,9 @@ Ext.define('PVE.qemu.ProcessorInputPanel', {
     setArch: function (arch) {
         let me = this;
         me.arch = arch;
+        me.lookup('coretemp').setHidden(arch === 'aarch64');
+        me.lookup('coretempHint').setHidden(arch === 'aarch64');
+        me.lookup('coretemp').setDisabled(arch === 'aarch64');
         me.lookup('cputype').setArch(arch);
         me.lookup('cpuFlags').setArch(arch);
     },
@@ -162,6 +176,14 @@ Ext.define('PVE.qemu.ProcessorInputPanel', {
             fieldLabel: gettext('Type'),
         },
         {
+            xtype: 'proxmoxcheckbox',
+            name: 'coretemp',
+            reference: 'coretemp',
+            fieldLabel: gettext('CPU temperature'),
+            boxLabel: 'coretemp',
+            uncheckedValue: 0,
+        },
+        {
             xtype: 'displayfield',
             fieldLabel: gettext('Total cores'),
             name: 'totalcores',
@@ -173,6 +195,12 @@ Ext.define('PVE.qemu.ProcessorInputPanel', {
     ],
 
     columnB: [
+        {
+            xtype: 'displayfield',
+            reference: 'coretempHint',
+            userCls: 'pmx-hint',
+            value: gettext('Linux coretemp requires an Intel virtual CPU. After a full shutdown and start, set the temperature for all cores and packages in Hardware Simulation.'),
+        },
         {
             xtype: 'displayfield',
             userCls: 'pmx-hint',
@@ -331,9 +359,20 @@ Ext.define('PVE.qemu.ProcessorEdit', {
                         delete data.cputype;
                     }
                 }
-                me.setValues(data);
-                ipanel.setArch(arch);
-                ipanel.setKvm(data.kvm);
+                const loadCPU = () => {
+                    if (me.destroyed) {
+                        return;
+                    }
+                    data.coretemp ??= Boolean(PVE.qemu.Architecture.getCustomMachine(data.machine, me.nodename));
+                    me.setValues(data);
+                    ipanel.setArch(arch);
+                    ipanel.setKvm(data.kvm);
+                };
+                if (data.machine && data.coretemp === undefined && arch === 'x86_64') {
+                    PVE.qemu.Board.load(me.nodename, loadCPU);
+                } else {
+                    loadCPU();
+                }
             },
         });
     },

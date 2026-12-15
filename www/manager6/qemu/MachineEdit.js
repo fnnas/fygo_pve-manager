@@ -9,7 +9,8 @@ Ext.define('PVE.qemu.MachineInputPanel', {
         },
         formulas: {
             custom: (get) => get('type') === '__custom__',
-            q35: (get) => get('type') === 'q35' || get('type') === '__custom__',
+            q35: (get) => get('type') === 'q35' || (get('type') === '__custom__' &&
+                PVE.qemu.Architecture.isQ35Machine(get('customMachine.value'), get('nodename'))),
         },
     },
 
@@ -40,6 +41,7 @@ Ext.define('PVE.qemu.MachineInputPanel', {
                         ? PVE.qemu.Architecture.getCustomMachine(
                               me.lookup('customMachine').getValue() ||
                                   me.getView().machineConfig?.type,
+                              me.getViewModel().get('nodename'),
                           )
                         : undefined;
                 let oldVers = oldRec?.data.version ?? custom?.version;
@@ -120,7 +122,7 @@ Ext.define('PVE.qemu.MachineInputPanel', {
         }
         if (values.machine === '__custom__') {
             values.machine = values.custom_machine;
-            if (!PVE.qemu.Architecture.getCustomMachine(values.machine)) {
+            if (!PVE.qemu.Architecture.getCustomMachine(values.machine, this.getViewModel().get('nodename'))) {
                 throw gettext('No custom machine is available on this node.');
             }
             delete values.delete;
@@ -146,7 +148,7 @@ Ext.define('PVE.qemu.MachineInputPanel', {
         values.machine = machineConf.type;
         me.getViewModel().set('nodename', values.nodename);
 
-        let custom = PVE.qemu.Architecture.getCustomMachine(values.machine);
+        let custom = PVE.qemu.Architecture.getCustomMachine(values.machine, values.nodename);
         if (custom) {
             values.custom_machine = values.machine.replace(/\+pve0$/, '');
             values.machine = '__custom__';
@@ -360,7 +362,11 @@ Ext.define('PVE.qemu.MachineEdit', {
                     values.creationQemu = meta['creation-qemu'];
                 }
 
-                me.setValues(values);
+                PVE.qemu.Board.load(me.nodename, () => {
+                    if (!me.destroyed) {
+                        me.setValues(values);
+                    }
+                });
             },
         });
     },

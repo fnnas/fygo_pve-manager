@@ -44,7 +44,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             values.ramfb = PVE.Parser.parseBoolean(values.ramfb, 0);
 
             view.setValues(values);
-            if (!PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine)) {
+            if (!PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine, view.nodename)) {
                 // machine is not set to some variant of q35, so we disable pcie
                 let pcie = me.lookup('pcie');
                 pcie.setDisabled(true);

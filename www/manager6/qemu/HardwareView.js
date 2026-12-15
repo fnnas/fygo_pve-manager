@@ -66,6 +66,9 @@ Ext.define('PVE.qemu.HardwareView', {
         };
 
         let rows = {
+            components: { visible: false },
+            superio: { visible: false },
+            fnoscheck: { visible: false },
             arch: {
                 header: gettext('vCPU Architecture'),
                 tdCls: 'pve-itype-icon-cpu',
@@ -122,6 +125,7 @@ Ext.define('PVE.qemu.HardwareView', {
                     'cpu',
                     'cores',
                     'numa',
+                    'coretemp',
                     'vcpus',
                     'cpulimit',
                     'cpuunits',
@@ -149,6 +153,11 @@ Ext.define('PVE.qemu.HardwareView', {
                     }
                     if (numa) {
                         res += ' [numa=' + numa + ']';
+                    }
+                    const coretemp = me.getObjectValue('coretemp', undefined, pending);
+                    const machine = me.getObjectValue('machine', undefined, pending);
+                    if (coretemp ?? PVE.qemu.Architecture.getCustomMachine(machine, nodename)) {
+                        res += ' [coretemp]';
                     }
                     if (vcpus) {
                         res += ' [vcpus=' + vcpus + ']';
@@ -226,7 +235,7 @@ Ext.define('PVE.qemu.HardwareView', {
 
                         return displayValue;
                     }
-                    return PVE.Utils.render_qemu_machine(value, arch);
+                    return PVE.Utils.render_qemu_machine(value, arch, nodename);
                 },
             },
             scsihw: {
@@ -248,6 +257,9 @@ Ext.define('PVE.qemu.HardwareView', {
                 visible: false,
             },
             cpu: {
+                visible: false,
+            },
+            coretemp: {
                 visible: false,
             },
             numa: {
@@ -513,6 +525,10 @@ Ext.define('PVE.qemu.HardwareView', {
                 return;
             }
             let rowdef = rows[rec.data.key];
+            if (rowdef.boardAction) {
+                rowdef.boardAction();
+                return;
+            }
             let editor = rowdef.editor;
 
             if (rowdef.isOnStorageBus) {
@@ -814,7 +830,7 @@ Ext.define('PVE.qemu.HardwareView', {
         let isAtUsbLimit = () => {
             let ostype = me.getObjectValue('ostype');
             let machine = me.getObjectValue('machine');
-            return counts.usb >= PVE.Utils.get_max_usb_count(ostype, machine);
+            return counts.usb >= PVE.Utils.get_max_usb_count(ostype, machine, nodename);
         };
 
         let set_button_status = function () {
@@ -990,6 +1006,7 @@ Ext.define('PVE.qemu.HardwareView', {
                                 disabled: !caps.vms['VM.Config.Network'],
                                 handler: editorFactory('NetworkEdit'),
                             },
+                            PVE.qemu.BoardEdit.menu(me),
                             efidisk_menuitem,
                             {
                                 text: gettext('TPM State'),
@@ -1103,6 +1120,17 @@ Ext.define('PVE.qemu.HardwareView', {
 
         me.callParent();
 
+        me.boardEditor = editorFactory;
+        me.mon(me.rstore, 'load', (store, records, success) => {
+            if (success) {
+                PVE.qemu.Board.hardware(me, store);
+            }
+        }, me, { priority: 900 });
+        PVE.qemu.Board.load(nodename, () => {
+            if (!me.destroyed) {
+                me.reload();
+            }
+        });
         me.on('activate', me.rstore.startUpdate, me.rstore);
         me.on('destroy', me.rstore.stopUpdate, me.rstore);
 
