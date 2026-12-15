@@ -18,6 +18,10 @@ JSSRC= 							\
 	Parser.js					\
 	StateProvider.js				\
 	qemu/Architecture.js				\
+	qemu/Board.js				\
+	qemu/RtcAlarm.js				\
+	qemu/HardwareSimulation.js			\
+	qemu/BoardEdit.js				\
 	Utils.js					\
 	UIOptions.js					\
 	Toolkit.js					\

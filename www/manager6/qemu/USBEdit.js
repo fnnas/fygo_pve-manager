@@ -21,7 +21,7 @@ Ext.define('PVE.qemu.USBInputPanel', {
     setVMConfig: function (vmconfig) {
         var me = this;
         me.vmconfig = vmconfig;
-        let max_usb = PVE.Utils.get_max_usb_count(me.vmconfig.ostype, me.vmconfig.machine);
+        let max_usb = PVE.Utils.get_max_usb_count(me.vmconfig.ostype, me.vmconfig.machine, me.pveSelNode.data.node);
         if (max_usb > PVE.Utils.hardware_counts.usb_old) {
             me.down('field[name=usb3]').setDisabled(true);
         }
@@ -30,7 +30,7 @@ Ext.define('PVE.qemu.USBInputPanel', {
     onGetValues: function (values) {
         var me = this;
         if (!me.confid) {
-            let max_usb = PVE.Utils.get_max_usb_count(me.vmconfig.ostype, me.vmconfig.machine);
+            let max_usb = PVE.Utils.get_max_usb_count(me.vmconfig.ostype, me.vmconfig.machine, me.pveSelNode.data.node);
             for (let i = 0; i < max_usb; i++) {
                 let id = 'usb' + i.toString();
                 if (!me.vmconfig[id]) {

@@ -7,13 +7,11 @@ Ext.define('PVE.qemu.Smbios1InputPanel', {
     smbios1: {},
 
     onGetValues: function (values) {
-        var _me = this;
-
         var params = {
             smbios1: PVE.Parser.printQemuSmbios1(values),
         };
 
-        return params;
+        return params.smbios1 ? params : { delete: 'smbios1' };
     },
 
     setSmbios1: function (data) {
@@ -107,6 +105,14 @@ Ext.define('PVE.qemu.Smbios1Edit', {
         me.load({
             success: function (response, options) {
                 me.vmconfig = response.result.data;
+                PVE.qemu.Board.load(me.pveSelNode?.data.node, () => {
+                    if (!me.destroyed) {
+                        const defaults = PVE.qemu.Board.defaults({ ...me.vmconfig, nodename: me.pveSelNode?.data.node });
+                        for (const [key, text] of Object.entries(defaults)) {
+                            ipanel.down('[name=' + key + ']')?.setEmptyText(text);
+                        }
+                    }
+                });
                 var value = me.vmconfig.smbios1;
                 if (value) {
                     let data = PVE.Parser.parseQemuSmbios1(value);

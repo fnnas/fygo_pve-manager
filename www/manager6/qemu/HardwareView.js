@@ -9,27 +9,26 @@ Ext.define('PVE.qemu.HardwareView', {
         var rows = me.rows;
         var rowdef = rows[key] || {};
         var iconCls = rowdef.iconCls;
+        let tdCls = rowdef.tdCls;
         var icon = '';
         var txt = rowdef.header || key;
 
         metaData.tdAttr = 'valign=middle';
 
         if (rowdef.isOnStorageBus) {
-            let value = me.getObjectValue(key, '', false);
-            if (value === '') {
-                value = me.getObjectValue(key, '', true);
-            }
+            // Match the pending wiring and editor, keeping the old icon for a pending removal.
+            const value = me.getObjectValue(key, '', true) || me.getObjectValue(key, '', false);
             if (value.match(/vm-.*-cloudinit/)) {
                 iconCls = 'cloud';
                 txt = rowdef.cloudheader;
             } else if (value.match(/media=cdrom/)) {
-                metaData.tdCls = 'pve-itype-icon-cdrom';
-                return rowdef.cdheader;
+                tdCls = 'pve-itype-icon-cdrom';
+                txt = rowdef.cdheader;
             }
         }
 
-        if (rowdef.tdCls) {
-            metaData.tdCls = rowdef.tdCls;
+        if (tdCls) {
+            metaData.tdCls = tdCls;
         } else if (iconCls) {
             icon = "<i class='pve-grid-fa fa fa-fw fa-" + iconCls + "'></i>";
             metaData.tdCls += ' pve-itype-fa';
@@ -37,6 +36,11 @@ Ext.define('PVE.qemu.HardwareView', {
 
         // only return icons in grid but not remove dialog
         if (rowIndex !== undefined) {
+            const indent = (me.hardwareLayout?.get(key)?.depth ?? 0) * 16;
+            if (indent) {
+                // Image icons are cell backgrounds with 20px padding. Font icons are inline.
+                metaData.tdStyle = `padding-left:${indent + (tdCls ? 20 : 0)}px; background-position-x:${indent + 3}px;`;
+            }
             return icon + txt;
         } else {
             return txt;
@@ -66,6 +70,9 @@ Ext.define('PVE.qemu.HardwareView', {
         };
 
         let rows = {
+            components: { visible: false },
+            superio: { visible: false },
+            fnoscheck: { visible: false },
             arch: {
                 header: gettext('vCPU Architecture'),
                 tdCls: 'pve-itype-icon-cpu',
@@ -122,6 +129,7 @@ Ext.define('PVE.qemu.HardwareView', {
                     'cpu',
                     'cores',
                     'numa',
+                    'coretemp',
                     'vcpus',
                     'cpulimit',
                     'cpuunits',
@@ -149,6 +157,11 @@ Ext.define('PVE.qemu.HardwareView', {
                     }
                     if (numa) {
                         res += ' [numa=' + numa + ']';
+                    }
+                    const coretemp = me.getObjectValue('coretemp', undefined, pending);
+                    const machine = me.getObjectValue('machine', undefined, pending);
+                    if (coretemp ?? PVE.qemu.Architecture.getCustomMachine(machine, nodename)) {
+                        res += ' [coretemp]';
                     }
                     if (vcpus) {
                         res += ' [vcpus=' + vcpus + ']';
@@ -226,7 +239,7 @@ Ext.define('PVE.qemu.HardwareView', {
 
                         return displayValue;
                     }
-                    return PVE.Utils.render_qemu_machine(value, arch);
+                    return PVE.Utils.render_qemu_machine(value, arch, nodename);
                 },
             },
             scsihw: {
@@ -248,6 +261,9 @@ Ext.define('PVE.qemu.HardwareView', {
                 visible: false,
             },
             cpu: {
+                visible: false,
+            },
+            coretemp: {
                 visible: false,
             },
             numa: {
@@ -479,12 +495,17 @@ Ext.define('PVE.qemu.HardwareView', {
         }
 
         var sorterFn = function (rec1, rec2) {
-            var v1 = rec1.data.key;
-            var v2 = rec2.data.key;
-            var g1 = rows[v1].group || 0;
-            var g2 = rows[v2].group || 0;
-            var order1 = rows[v1].order || 0;
-            var order2 = rows[v2].order || 0;
+            const a = me.hardwareLayout?.get(rec1.data.key);
+            const b = me.hardwareLayout?.get(rec2.data.key);
+            const v1 = a?.root ?? rec1.data.key;
+            const v2 = b?.root ?? rec2.data.key;
+            if (v1 === v2) {
+                return (a?.order ?? 0) - (b?.order ?? 0);
+            }
+            var g1 = rows[v1]?.group || 0;
+            var g2 = rows[v2]?.group || 0;
+            var order1 = rows[v1]?.order || 0;
+            var order2 = rows[v2]?.order || 0;
 
             if (g1 - g2 !== 0) {
                 return g1 - g2;
@@ -513,6 +534,10 @@ Ext.define('PVE.qemu.HardwareView', {
                 return;
             }
             let rowdef = rows[rec.data.key];
+            if (rowdef.boardAction) {
+                rowdef.boardAction();
+                return;
+            }
             let editor = rowdef.editor;
 
             if (rowdef.isOnStorageBus) {
@@ -814,7 +839,7 @@ Ext.define('PVE.qemu.HardwareView', {
         let isAtUsbLimit = () => {
             let ostype = me.getObjectValue('ostype');
             let machine = me.getObjectValue('machine');
-            return counts.usb >= PVE.Utils.get_max_usb_count(ostype, machine);
+            return counts.usb >= PVE.Utils.get_max_usb_count(ostype, machine, nodename);
         };
 
         let set_button_status = function () {
@@ -890,8 +915,9 @@ Ext.define('PVE.qemu.HardwareView', {
             const pending = deleted || me.hasPendingChanges(key);
             const isRunning = me.pveSelNode.data.running;
 
-            const isCloudInit = isCloudInitKey(value);
-            const isCDRom = value && !!value.toString().match(/media=cdrom/);
+            const media = row.isOnStorageBus ? me.getObjectValue(key, '', true) || value : value;
+            const isCloudInit = isCloudInitKey(media);
+            const isCDRom = media && !!media.toString().match(/media=cdrom/);
 
             const isUnusedDisk = key.match(/^unused\d+/);
             const isUsedDisk = !isUnusedDisk && row.isOnStorageBus && !isCDRom;
@@ -990,6 +1016,7 @@ Ext.define('PVE.qemu.HardwareView', {
                                 disabled: !caps.vms['VM.Config.Network'],
                                 handler: editorFactory('NetworkEdit'),
                             },
+                            PVE.qemu.BoardEdit.menu(me),
                             efidisk_menuitem,
                             {
                                 text: gettext('TPM State'),
@@ -1103,6 +1130,31 @@ Ext.define('PVE.qemu.HardwareView', {
 
         me.callParent();
 
+        me.boardEditor = editorFactory;
+        // Leave the normal column width alone unless there are nested rows to show.
+        const nameColumn = me.getColumns()[0];
+        const baseWidth = nameColumn.width;
+        const fitHardwareColumn = () => {
+            const extra = me.hardwareLayout?.size ? Math.min(100, me.getWidth() / 2 - baseWidth) : 0;
+            const width = baseWidth + Math.max(0, Math.floor(extra));
+            if (nameColumn.width !== width) {
+                nameColumn.setWidth(width);
+            }
+        };
+        me.on('resize', fitHardwareColumn);
+        // Pending changes can move a device even if the set of row keys stays the same.
+        me.getStore().sortAfterUpdate = true;
+        me.mon(me.rstore, 'load', (store, records, success) => {
+            if (success) {
+                PVE.qemu.Board.hardware(me, store);
+                fitHardwareColumn();
+            }
+        }, me, { priority: 900 });
+        PVE.qemu.Board.load(nodename, () => {
+            if (!me.destroyed) {
+                me.reload();
+            }
+        });
         me.on('activate', me.rstore.startUpdate, me.rstore);
         me.on('destroy', me.rstore.stopUpdate, me.rstore);
 

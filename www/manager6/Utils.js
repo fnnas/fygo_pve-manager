@@ -532,7 +532,7 @@ Ext.define('PVE.Utils', {
             return agentstring;
         },
 
-        render_qemu_machine: function (value, arch = 'x86_64') {
+        render_qemu_machine: function (value, arch = 'x86_64', nodename) {
             let machineTextMap = {
                 pc: 'i440fx',
             };
@@ -541,7 +541,7 @@ Ext.define('PVE.Utils', {
                 let machineText = machineTextMap[machine] ?? machine;
                 return `${Proxmox.Utils.defaultText} (${machineText})`;
             }
-            let custom = PVE.qemu.Architecture.getCustomMachine(value);
+            let custom = PVE.qemu.Architecture.getCustomMachine(value, nodename);
             return custom ? `${gettext('Custom')} (${custom.name})` : value;
         },
 
@@ -1753,7 +1753,7 @@ Ext.define('PVE.Utils', {
 
         diskControllerMaxIDs: {
             ide: 4,
-            sata: 6,
+            sata: 30,
             scsi: 31,
             virtio: 16,
             nvme: 16,
@@ -1846,8 +1846,8 @@ Ext.define('PVE.Utils', {
         },
 
         // we can have usb6 and up only for specific machine/ostypes
-        get_max_usb_count: function (ostype, machine) {
-            if (PVE.qemu.Architecture.getCustomMachine(machine)) {
+        get_max_usb_count: function (ostype, machine, nodename) {
+            if (PVE.qemu.Architecture.getCustomMachine(machine, nodename)) {
                 return PVE.Utils.hardware_counts.usb;
             }
             if (!ostype) {
@@ -2126,6 +2126,17 @@ Ext.define('PVE.Utils', {
 
         nextFreeDisk: function (controllers, config) {
             for (const controller of controllers) {
+                if (controller === 'ide' && PVE.qemu.Board.profile(config)?.base === 'q35' &&
+                    !PVE.qemu.Board.sata(config).some((port) => !port.drive)) {
+                    continue;
+                }
+                if (controller === 'sata') {
+                    const free = PVE.qemu.Board.sata(config).find((port) => !port.drive);
+                    if (free) {
+                        return { controller, id: free.index, confid: controller + free.index };
+                    }
+                    continue;
+                }
                 for (let i = 0; i < PVE.Utils.diskControllerMaxIDs[controller]; i++) {
                     let confid = controller + i.toString();
                     if (!Ext.isDefined(config[confid])) {

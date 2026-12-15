@@ -23,6 +23,8 @@ Ext.define('PVE.qemu.HDInputPanel', {
             isNVMe: false,
             hasThunderboltDock: false,
             nvmeIsChild: false,
+            hasBoardSlots: false,
+            usesDock: false,
             nvmeZoned: false,
             nvmeFDP: false,
             nvmeCMB: false,
@@ -67,6 +69,19 @@ Ext.define('PVE.qemu.HDInputPanel', {
             'field[name=controller]': {
                 change: 'onControllerChange',
                 afterrender: 'onControllerChange',
+            },
+            'field[name=usbPort], field[name=boardSlot]': {
+                change(field) {
+                    const view = this.getView();
+                    if (view.insideWizard && view.rendered && !view.destroying) {
+                        const wizard = view.up('pveMultiHDPanel');
+                        Ext.defer(() => {
+                            if (wizard && !wizard.destroyed && !wizard.destroying) {
+                                wizard.getController().updateVMConfig();
+                            }
+                        }, 10);
+                    }
+                },
             },
             'field[name=deviceid]': {
                 change: 'fireIdChange',
@@ -240,6 +255,11 @@ Ext.define('PVE.qemu.HDInputPanel', {
         PVE.Utils.propertyStringSet(me.drive, values.readOnly, 'ro', 'on');
         PVE.Utils.propertyStringSet(me.drive, values.cache, 'cache');
         PVE.Utils.propertyStringSet(me.drive, values.aio, 'aio');
+        if (/^usbdisk/.test(confid) && values.usbPort && values.usbPort !== 'auto') {
+            me.drive['usb-port'] = values.usbPort;
+        } else {
+            delete me.drive['usb-port'];
+        }
         if (confid.match(/^usbdisk/)) {
             PVE.Utils.propertyStringSet(me.drive, !values.removable, 'removable', '0');
             for (const [key, value] of [
@@ -378,6 +398,11 @@ Ext.define('PVE.qemu.HDInputPanel', {
             }
         });
         me.lookup('nvmeOwner')?.setComboItems(nvmeControllers);
+        const config = { ...me.vmconfig, nodename: me.nodename ?? me.vmconfig?.nodename };
+        const ports = PVE.qemu.Board.storagePorts(config, me.confid, wizard);
+        me.getViewModel().set('hasBoardSlots', !!PVE.qemu.Board.profile(config));
+        me.lookup('boardSlot')?.setComboItems([['auto', gettext('Automatic')], ...ports.nvme]);
+        me.lookup('usbPort')?.setComboItems([['auto', gettext('Automatic')], ...ports.usb]);
     },
 
     setDrive: function (drive) {
@@ -404,6 +429,8 @@ Ext.define('PVE.qemu.HDInputPanel', {
         values.readOnly = PVE.Parser.parseBoolean(drive.ro);
         values.aio = drive.aio || '__default__';
         values.removable = PVE.Parser.parseBoolean(drive.removable, 1);
+        values.usbPort = drive['usb-port'] ?? 'auto';
+        values.boardSlot = drive['nvme-slot'] === undefined ? 'auto' : String(drive['nvme-slot']);
         values.usbSerial = PVE.qemu.NVMe.decodeIdentity(drive.serial ?? '');
         values.usbModel = PVE.qemu.NVMe.decodeIdentity(drive.model ?? '');
         // Attaching an existing image uses the same defaults as creating one,
@@ -454,6 +481,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
 
     setNodename: function (nodename) {
         var me = this;
+        me.nodename = nodename;
         me.down('#hdstorage').setNodename(nodename);
         me.down('#hdimage').setStorage(undefined, nodename);
 
@@ -651,6 +679,16 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 bind: {
                     disabled: '{!isVirtIO && !isSCSI && !isUSB && !isNVMe}',
                 },
+            },
+            {
+                xtype: 'proxmoxKVComboBox',
+                name: 'usbPort',
+                reference: 'usbPort',
+                fieldLabel: gettext('USB controller and port'),
+                value: 'auto',
+                deleteEmpty: false,
+                comboItems: [['auto', gettext('Automatic')]],
+                bind: { disabled: '{!isUSB}', hidden: '{!isUSB}' },
             },
             {
                 xtype: 'proxmoxcheckbox',
@@ -1170,6 +1208,15 @@ Ext.define('PVE.qemu.HDEdit', {
                     }
                     ipanel.setDrive(drive);
                     me.isValid(); // trigger validation
+                }
+                if (me.boardPort !== undefined && ipanel.bussel) {
+                    const bus = me.boardBus ?? 'sata';
+                    ipanel.bussel.getComponent('controller').setValue(bus);
+                    if (bus === 'sata') {
+                        PVE.qemu.Board.refresh(ipanel.bussel, me.boardPort);
+                    } else {
+                        ipanel.lookup(bus === 'nvme' ? 'boardSlot' : 'usbPort').setValue(me.boardPort);
+                    }
                 }
             },
         });

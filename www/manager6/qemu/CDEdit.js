@@ -161,6 +161,10 @@ Ext.define('PVE.qemu.CDEdit', {
         me.load({
             success: function (response, options) {
                 ipanel.setVMConfig(response.result.data);
+                if (me.boardPort !== undefined && ipanel.bussel) {
+                    ipanel.bussel.getComponent('controller').setValue('sata');
+                    PVE.qemu.Board.refresh(ipanel.bussel, me.boardPort);
+                }
                 if (me.confid) {
                     let value = response.result.data[me.confid];
                     let drive = PVE.Parser.parseQemuDrive(me.confid, value);

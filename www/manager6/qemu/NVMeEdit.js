@@ -243,8 +243,10 @@ Ext.define('PVE.qemu.NVMe', {
             `nvme${Number(owner)}` !== confid;
         // Partial restores keep a controller's physical slot independently of
         // its namespace disk ID. Preserve it while editing the owner.
-        if (!isNVMe || child) {
+        if (!isNVMe || child || values.nvmeDock || values.boardSlot === 'auto') {
             delete drive['nvme-slot'];
+        } else if (!Ext.isEmpty(values.boardSlot)) {
+            drive['nvme-slot'] = values.boardSlot;
         }
         const enabled = {};
         const wasEnabled = {};
@@ -332,7 +334,26 @@ Ext.define('PVE.qemu.NVMe', {
     createPanel: function (view, identityFields) {
         let me = this;
         const fields = {
+            boardSlot: {
+                xtype: 'proxmoxKVComboBox',
+                name: 'boardSlot',
+                reference: 'boardSlot',
+                fieldLabel: gettext('Onboard NVMe slot'),
+                labelWidth: 165,
+                value: 'auto',
+                deleteEmpty: false,
+                comboItems: [['auto', gettext('Automatic')]],
+                bind: {
+                    hidden: '{!hasBoardSlots || nvmeIsChild || usesDock}',
+                    disabled: '{!isNVMe || !hasBoardSlots || nvmeIsChild || usesDock}',
+                },
+            },
             nvmeDock: {
+                listeners: {
+                    change(field, value) {
+                        view.getViewModel().set('usesDock', !!value && value !== '__default__');
+                    },
+                },
                 xtype: 'proxmoxKVComboBox',
                 name: 'nvmeDock',
                 reference: 'nvmeDock',
@@ -901,6 +922,7 @@ Ext.define('PVE.qemu.NVMe', {
                     gettext('Controller'),
                     [
                         'nvmeDock',
+                        'boardSlot',
                         'nvme-controller',
                         'max_ioqpairs',
                         'msix_qsize',

@@ -322,6 +322,13 @@ Ext.define('PVE.qemu.Config', {
                 xtype: 'PVE.qemu.HardwareView',
             },
             {
+                title: gettext('Hardware Simulation'),
+                itemId: 'simulation',
+                iconCls: 'fa fa-microchip',
+                xtype: 'pveHardwareSimulation',
+                baseUrl: base_url + '/hardware',
+            },
+            {
                 title: 'Cloud-Init',
                 itemId: 'cloudinit',
                 iconCls: 'fa fa-cloud',

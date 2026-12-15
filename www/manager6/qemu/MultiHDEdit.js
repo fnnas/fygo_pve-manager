@@ -16,6 +16,8 @@ Ext.define('PVE.qemu.MultiHDPanel', {
                 () => {
                     const bindings = [
                         'architecture',
+                        'boardId',
+                        'boardEnabled',
                         'ostype',
                         'scsihw',
                         'isoConfig',
@@ -88,7 +90,9 @@ Ext.define('PVE.qemu.MultiHDPanel', {
             let vm = me.getViewModel();
 
             let res = {
+                nodename: me.getView().nodename,
                 arch: vm.get('current.architecture'),
+                machine: vm.get('current.boardEnabled') ? vm.get('current.boardId') : undefined,
                 scsihw: vm.get('current.scsihw'),
                 ostype: vm.get('current.ostype'),
             };
