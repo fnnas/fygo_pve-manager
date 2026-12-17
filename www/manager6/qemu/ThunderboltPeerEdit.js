@@ -11,6 +11,9 @@ Ext.define('PVE.qemu.ThunderboltPeerEdit', {
             const status = PVE.Parser.parseBoolean(p.disconnected)
                 ? ' (' + gettext('Disconnected') + ')'
                 : '';
+            if (p.bridge) {
+                return Ext.htmlEncode(`${p.host}:${p.port} ↔ ${p.bridge}${status}`);
+            }
             return Ext.htmlEncode(
                 `${p.host}:${p.port} ↔ VM ${p.vmid} · ${p['remote-host']}:${p['remote-port']}${status}`,
             );
@@ -37,6 +40,10 @@ Ext.define('PVE.qemu.ThunderboltPeerEdit', {
                 throw new Error(gettext('Check the peer configuration'));
             }
             const p = PVE.Parser.parsePropertyString(value);
+            if (p.bridge) {
+                await api.request(localURL, { delete: key, digest: local.digest });
+                return;
+            }
             const remoteURL = `${base}/${p.vmid}/config`;
             let remote;
             try {
@@ -93,16 +100,22 @@ Ext.define('PVE.qemu.ThunderboltPeerEdit', {
         const local = me.localPort.getValue();
         const remote = me.remotePort.getValue();
         const other = me.otherVM.getValue();
-        if (!local || !remote || !other || me.saving) {
+        const bridged = me.mode.getValue() === 'bridge';
+        const bridge = me.bridge.getValue();
+        if (!local || me.saving || (bridged ? !bridge : !remote || !other)) {
             return;
         }
         me.saving = true;
         me.setLoading(true);
-        const value = api.endpoint(local, other, remote, me.disconnect.getValue());
+        const [host, port] = local.split(':');
+        const disconnected = me.disconnect.getValue();
+        const value = bridged
+            ? PVE.Parser.printPropertyString({ host, port, bridge, ...(disconnected ? { disconnected: 1 } : {}) })
+            : api.endpoint(local, other, remote, disconnected);
         const peerURL = `${me.base}/${other}/config`;
         let added;
         try {
-            if (me.isCreate) {
+            if (me.isCreate && !bridged) {
                 const key = api.freeSlot(me.remoteConfig);
                 const peer = api.endpoint(remote, vmid, local, false);
                 await api.request(peerURL, { [key]: peer, digest: me.remoteConfig.digest });
@@ -147,7 +160,26 @@ Ext.define('PVE.qemu.ThunderboltPeerEdit', {
         me.disconnect = Ext.create('Proxmox.form.Checkbox', {
             name: 'disconnected', fieldLabel: gettext('Disconnect'),
         });
-        me.items = [me.localPort, me.otherVM, me.remotePort, me.disconnect];
+        me.mode = combo('mode', gettext('Connection type'));
+        me.mode.setComboItems([['vm', gettext('Peer VM')], ['bridge', gettext('Host bridge')]]);
+        me.mode.setValue('vm');
+        me.bridge = Ext.create('PVE.form.BridgeSelector', {
+            name: 'bridge', fieldLabel: gettext('Host bridge'), nodename: node,
+            autoSelect: false, allowBlank: false, hidden: true, disabled: true,
+        });
+        const hint = Ext.create('Ext.form.field.Display', {
+            hidden: true,
+            value: gettext('For Internet access, enable DHCP or configure an address, gateway and DNS on the guest Thunderbolt interface.'),
+        });
+        me.mon(me.mode, 'change', (_field, mode) => {
+            hint.setVisible(mode === 'bridge');
+            for (const field of [me.otherVM, me.remotePort, me.bridge]) {
+                const visible = (field === me.bridge) === (mode === 'bridge');
+                field.setVisible(visible);
+                field.setDisabled(!visible);
+            }
+        });
+        me.items = [me.localPort, me.mode, me.otherVM, me.remotePort, me.bridge, hint, me.disconnect];
         me.callParent();
         if (me.isCreate) {
             me.mon(me.otherVM, 'change', async (_field, id) => {
@@ -185,11 +217,18 @@ Ext.define('PVE.qemu.ThunderboltPeerEdit', {
                 me.localConfig = config;
                 if (!me.isCreate) {
                     const p = PVE.Parser.parsePropertyString(config[me.confid]);
+                    if (p.bridge) {
+                        me.mode.setValue('bridge');
+                        me.bridge.setValue(p.bridge);
+                    }
                     for (const [field, value] of [
                         [me.localPort, `${p.host}:${p.port}`],
                         [me.otherVM, p.vmid],
                         [me.remotePort, `${p['remote-host']}:${p['remote-port']}`],
                     ]) {
+                        if (p.bridge && field !== me.localPort) {
+                            continue;
+                        }
                         field.setComboItems([[value, value]]);
                         field.setValue(value);
                     }
