@@ -1,6 +1,10 @@
 (() => {
     const translations = {
         zh_CN: {
+            'For Internet access, enable DHCP or configure an address, gateway and DNS on the guest Thunderbolt interface.':
+                '如需联网，请在客户机的雷电接口上启用 DHCP，或配置 IP 地址、网关和 DNS。仅本地链路模式无法访问外网。',
+            'Connection type': '连接类型',
+            'Host bridge': '宿主机网桥',
             Thunderbolt: '雷电',
             'Thunderbolt Controller': '雷电主控',
             'Thunderbolt Dock': '雷电扩展坞',
@@ -42,6 +46,10 @@
             'Direct PCIe connection': '直接连接 PCIe',
         },
         zh_TW: {
+            'For Internet access, enable DHCP or configure an address, gateway and DNS on the guest Thunderbolt interface.':
+                '如需連網，請在客體的雷電介面上啟用 DHCP，或設定 IP 位址、閘道和 DNS。僅本機連結模式無法存取網際網路。',
+            'Connection type': '連線類型',
+            'Host bridge': '主機網路橋接',
             Thunderbolt: 'Thunderbolt',
             'Thunderbolt Controller': 'Thunderbolt 控制器',
             'Thunderbolt Dock': 'Thunderbolt 擴充基座',
