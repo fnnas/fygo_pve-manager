@@ -1,6 +1,27 @@
 (function () {
     const translations = {
         zh_CN: {
+            'Custom monitor': '自定义显示器',
+            'Horizontal pixels': '水平像素',
+            'Vertical pixels': '垂直像素',
+            'Refresh rate (Hz)': '刷新率 (Hz)',
+            'Physical size': '物理尺寸',
+            'Diagonal (inches)': '对角线（英寸）',
+            'Pixel density (PPI)': '像素密度 (PPI)',
+            'Width and height (mm)': '宽度和高度（毫米）',
+            'Width (mm)': '宽度（毫米）',
+            'Height (mm)': '高度（毫米）',
+            'VGA width must be a multiple of 8. Use VirtIO for other widths.':
+                'VGA 宽度必须是 8 的倍数，其他宽度请使用 VirtIO。',
+            'This mode requires DisplayID. Use VirtIO or reduce the refresh rate.':
+                '此模式需要 DisplayID，请使用 VirtIO 或降低刷新率。',
+            'Physical dimensions must be between 10 and 2559 mm.':
+                '物理宽高必须在 10 到 2559 毫米之间。',
+            'VNC may crop the image beyond 5120 × 2160.':
+                '超过 5120 × 2160 时，VNC 画面可能被裁切。',
+            'Increase video memory for this resolution.': '此分辨率建议增加显存。',
+            'Preferred mode only. Shut down and start the VM to apply.':
+                '仅指定首选模式，实际输出由客户机决定。关机后重新启动生效。',
             'Bochs (no VGA compatibility)': 'Bochs（非 VGA 兼容）',
             'Secondary VGA': '辅助 VGA',
             'QXL (no VGA compatibility)': 'QXL（非 VGA 兼容）',
@@ -31,6 +52,27 @@
                 '启动虚拟机前，请先启动独立的 vhost-user GPU 后端，监听 /run/qemu-server/VMID.vgpu（VMID 替换为虚拟机编号）。QEMU 作为客户端连接；后端由外部管理，每次启动虚拟机前需重新就绪。系统会自动共享全部主内存，包括 NUMA 内存。不支持内存热插拔、在线迁移、包含内存的快照和休眠。即使使用 2D 后端，VNC/SPICE 仍需要 EGL 和可用的宿主机 DRM 渲染节点；系统会自动启用 OpenGL。关机迁移需使用强制选项，并在目标节点单独准备后端。',
         },
         zh_TW: {
+            'Custom monitor': '自訂顯示器',
+            'Horizontal pixels': '水平像素',
+            'Vertical pixels': '垂直像素',
+            'Refresh rate (Hz)': '更新頻率 (Hz)',
+            'Physical size': '實體尺寸',
+            'Diagonal (inches)': '對角線（英吋）',
+            'Pixel density (PPI)': '像素密度 (PPI)',
+            'Width and height (mm)': '寬度和高度（毫米）',
+            'Width (mm)': '寬度（毫米）',
+            'Height (mm)': '高度（毫米）',
+            'VGA width must be a multiple of 8. Use VirtIO for other widths.':
+                'VGA 寬度必須是 8 的倍數，其他寬度請使用 VirtIO。',
+            'This mode requires DisplayID. Use VirtIO or reduce the refresh rate.':
+                '此模式需要 DisplayID，請使用 VirtIO 或降低更新頻率。',
+            'Physical dimensions must be between 10 and 2559 mm.':
+                '實體寬高必須在 10 到 2559 毫米之間。',
+            'VNC may crop the image beyond 5120 × 2160.':
+                '超過 5120 × 2160 時，VNC 畫面可能被裁切。',
+            'Increase video memory for this resolution.': '此解析度建議增加視訊記憶體。',
+            'Preferred mode only. Shut down and start the VM to apply.':
+                '僅指定慣用模式，實際輸出由客體系統決定。關機後重新啟動生效。',
             'Bochs (no VGA compatibility)': 'Bochs（非 VGA 相容）',
             'Secondary VGA': '次要 VGA',
             'QXL (no VGA compatibility)': 'QXL（非 VGA 相容）',
