@@ -9,7 +9,7 @@ Ext.define('PVE.qemu.SystemInputPanel', {
             efi: false,
             addefi: true,
             machineType: '__default__',
-            displayType: '__default__',
+            displayType: 'virtio',
         },
 
         formulas: {
@@ -97,7 +97,7 @@ Ext.define('PVE.qemu.SystemInputPanel', {
     column1: [
         {
             xtype: 'pveFilteredKVComboBox',
-            value: '__default__',
+            value: 'virtio',
             deleteEmpty: false,
             fieldLabel: gettext('Graphic card'),
             name: 'vga',
