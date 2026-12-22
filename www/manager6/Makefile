@@ -7,6 +7,7 @@ JSSRC= 							\
 	locale/DiskConnection.js			\
 	locale/DiskIdentity.js					\
 	locale/EMMC.js					\
+	locale/DiskHealth.js				\
 	locale/DiskLayout.js				\
 	locale/SDCard.js					\
 	locale/NVMe.js					\
@@ -287,6 +288,7 @@ JSSRC= 							\
 	qemu/UPSEdit.js					\
 	qemu/SDCardEdit.js				\
 	qemu/DiskIdentity.js					\
+	qemu/DiskHealth.js				\
 	qemu/DiskLayout.js				\
 	qemu/HDEdit.js					\
 	qemu/HDEfi.js					\
