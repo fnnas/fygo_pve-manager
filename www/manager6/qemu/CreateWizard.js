@@ -324,6 +324,9 @@ Ext.define('PVE.qemu.CreateWizard', {
                             // ignore
                             return;
                         }
+                        if (PVE.Utils.bus_match.test(key) && typeof value === 'string') {
+                            value = PVE.qemu.DiskLayout.summarize(value);
+                        }
                         data.push({ key: key, value: value });
                     });
 

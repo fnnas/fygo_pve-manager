@@ -66,6 +66,25 @@ __PACKAGE__->register_method({
 });
 
 __PACKAGE__->register_method({
+    name => 'disk_formats',
+    path => 'qemu/disk-formats',
+    method => 'GET',
+    permissions => { user => 'all' },
+    proxyto => 'node',
+    protected => 1,
+    description => 'Disk initialization tools available on this node.',
+    parameters => {
+        additionalProperties => 0,
+        properties => { node => get_standard_option('pve-node') },
+    },
+    returns => { type => 'object', additionalProperties => 1, properties => {} },
+    code => sub {
+        require PVE::QemuServer::DiskLayout;
+        return PVE::QemuServer::DiskLayout::capabilities();
+    },
+});
+
+__PACKAGE__->register_method({
     name => 'qemu_caps_index',
     path => 'qemu',
     method => 'GET',
@@ -93,6 +112,7 @@ __PACKAGE__->register_method({
             { name => 'cpu' },
             { name => 'cpu-flags' },
             { name => 'machines' },
+            { name => 'disk-formats' },
             { name => 'migration' },
         ];
 
