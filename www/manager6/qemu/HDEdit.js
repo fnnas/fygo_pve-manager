@@ -329,6 +329,12 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 me.drive['nvme-dock-port'] = port;
             }
         }
+        const health = me.down('pveDiskHealth').encoded();
+        if (health) {
+            me.drive.health = health;
+        } else {
+            delete me.drive.health;
+        }
         const layout = me.down('pveDiskLayout')?.encoded();
         const drive = layout && !values.hdimage && !values['import-from']
             ? { ...me.drive, 'init-layout': layout } : me.drive;
@@ -480,6 +486,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
         }
 
         me.setValues(values);
+        me.down('pveDiskHealth').refreshBus(drive.health || '');
     },
 
     setNodename: function (nodename) {
@@ -1109,6 +1116,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                     },
                     PVE.qemu.SDCard.createPanel(),
                     nvmePanel,
+                    { xtype: 'pveDiskHealth' },
                     ...(me.isCreate && !me.unused && !me.importDisk ? [{ xtype: 'pveDiskLayout' }] : []),
                     {
                         title: gettext('Bandwidth'),
@@ -1124,6 +1132,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
         ];
 
         me.callParent();
+        me.down('pveDiskHealth').attach(me);
         const identityTab = me.lookup('diskIdentityPanel').tab;
         me.getViewModel().bind(identityDisabled, (hidden) => identityTab.setHidden(hidden));
         me.updateThunderboltDocks();
