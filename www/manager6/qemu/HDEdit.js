@@ -329,7 +329,10 @@ Ext.define('PVE.qemu.HDInputPanel', {
                 me.drive['nvme-dock-port'] = port;
             }
         }
-        params[confid] = PVE.Parser.printQemuDrive(me.drive);
+        const layout = me.down('pveDiskLayout')?.encoded();
+        const drive = layout && !values.hdimage && !values['import-from']
+            ? { ...me.drive, 'init-layout': layout } : me.drive;
+        params[confid] = PVE.Parser.printQemuDrive(drive);
 
         return params;
     },
@@ -485,6 +488,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
         me.down('#hdstorage').setNodename(nodename);
         me.down('#hdimage').setStorage(undefined, nodename);
 
+        me.down('pveDiskLayout')?.setNode(nodename);
         me.lookup('new-disk')?.setNodename(nodename);
         me.lookup('import-source')?.setNodename(nodename);
         me.lookup('import-source-file')?.setNodename(nodename);
@@ -1105,6 +1109,7 @@ Ext.define('PVE.qemu.HDInputPanel', {
                     },
                     PVE.qemu.SDCard.createPanel(),
                     nvmePanel,
+                    ...(me.isCreate && !me.unused && !me.importDisk ? [{ xtype: 'pveDiskLayout' }] : []),
                     {
                         title: gettext('Bandwidth'),
                         xtype: 'inputpanel',
@@ -1124,6 +1129,23 @@ Ext.define('PVE.qemu.HDInputPanel', {
         me.updateThunderboltDocks();
         me.updateEMMCDiskSizeField();
         if (me.isCreate && !me.unused && !me.importDisk) {
+            const layout = me.down('pveDiskLayout');
+            const image = me.down('field[name=hdimage]');
+            const updateLayout = () => {
+                layout.setDisabled(!image.disabled);
+                layout.tab.setHidden(!image.disabled);
+                layout.refreshLayout();
+            };
+            layout.setNode(me.nodename);
+            me.mon(image, 'enable', updateLayout);
+            me.mon(image, 'disable', updateLayout);
+            for (const name of ['controller', 'disksize', 'nvme-logical_block_size', 'nvme-zoned', 'nvme-ms']) {
+                const field = me.down(`field[name=${name}]`);
+                if (field) {
+                    me.mon(field, 'change', updateLayout);
+                }
+            }
+            updateLayout();
             me.mon(me.lookup('discard'), 'change', (_field, value) => {
                 if (!me.settingDiscardDefault) {
                     me.discardUserValue = value;
