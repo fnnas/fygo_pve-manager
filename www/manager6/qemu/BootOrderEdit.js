@@ -78,7 +78,7 @@ Ext.define('PVE.qemu.BootOrderPanel', {
         return (
             (disk && !/^emmc/.test(dev) && !unavailableDisk && !this.isCloudinit(value)) ||
             /^net\d+/.test(dev) ||
-            /^hostpci\d+/.test(dev) ||
+            (/^hostpci\d+/.test(dev) && !PVE.Parser.parsePropertyString(value, 'host')['tb-dock']) ||
             (/^usb\d+/.test(dev) && !/spice/.test(value))
         );
     },

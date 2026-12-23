@@ -1,6 +1,39 @@
 (() => {
     const translations = {
         zh_CN: {
+            'Controller faults': '主控故障',
+            'Clear reply rule': '清除响应规则',
+            'Drop next control reply': '丢弃下一条控制响应',
+            'Delay next control reply': '延迟下一条控制响应',
+            'Reset host router': '复位主路由器',
+            'Reset host interface': '复位主控接口',
+            'This affects all ports on the controller. Unmount connected drives first.': '操作影响此主控的全部端口，请先卸载连接的磁盘。',
+            'Rule matches / triggers': '规则匹配 / 触发',
+            'Dropped / delayed / pending': '丢弃 / 延迟 / 等待中',
+            'Router / interface resets': '路由器 / 接口复位',
+            'Tunnel authorization': '隧道授权',
+            'Guest approval': '客户机授权',
+            'Boot ACL': '启动允许列表',
+            'VirtIO-GPU secondary monitor': 'VirtIO-GPU 副屏',
+            'Secondary resolution': '副屏分辨率',
+            'Primary monitor': '主屏',
+            'Open secondary monitor': '独立窗口查看副屏',
+            'Allow pop-ups to open the secondary monitor.': '请允许弹出窗口以打开副屏。',
+            'Waiting for secondary monitor': '等待副屏连接',
+            'Auto refresh': '自动刷新',
+            'Full screen': '全屏',
+            'Read-only': '只读',
+            'Simulate link failure': '模拟链路故障',
+            'Recover link': '恢复链路',
+            'Link speed': '链路速率',
+            'Link mode': '链路模式',
+            'Link failure': '链路故障',
+            'Unmount all drives on this link first.': '请先卸载这条链路上的所有磁盘。',
+            'Disconnect the link before changing its mode.': '切换速率或通道数前，请先断开链路。',
+            'Connection location': '连接位置',
+            'Motherboard': '主板',
+            'Internal PCIe slot': '坞内 PCIe 插槽',
+            'Disconnecting the dock removes this card from the guest. The VM reserves it until shutdown. Stop using the card before disconnecting.': '断开扩展坞时，客户机将移除此卡。虚拟机关机前仍会预留该设备。断开前请先停止使用。',
             'For Internet access, enable DHCP or configure an address, gateway and DNS on the guest Thunderbolt interface.':
                 '如需联网，请在客户机的雷电接口上启用 DHCP，或配置 IP 地址、网关和 DNS。仅本地链路模式无法访问外网。',
             'Connection type': '连接类型',
@@ -20,17 +53,15 @@
             'Controller model': '主控型号',
             'Controller PCI ID ({0})': '主控 PCI ID（{0}）',
             'PCIe bridge ID ({0})': 'PCIe 桥 ID（{0}）',
-            'PCIe bridge ID (Titan Ridge compatibility) {0}':
-                'PCIe 桥 ID（Titan Ridge 兼容）{0}',
             'Thunderbolt dock port': '雷电扩展坞端口',
             'Recommended default. Two virtual ports.\nConnects docks and multiple NVMe data disks, with dock cascading support.':
                 '默认推荐。提供 2 个虚拟端口。\n可连接扩展坞和多块 NVMe 数据盘，也支持扩展坞级联。',
-            'Two virtual ports.\nEmulates the Alder Lake-P integrated USB4 router and selected register behavior.\nExposes the generic QEMU USB4 device identity.':
-                '提供 2 个虚拟端口。\n模拟 Alder Lake-P 集成主控的 USB4 路由器和部分寄存器行为。\n向客户机呈现通用 QEMU USB4 设备标识。',
+            'Two virtual ports.\nEmulates the Alder Lake-P integrated USB4 router and selected register behavior.':
+                '提供 2 个虚拟端口。\n模拟 Alder Lake-P 集成主控的 USB4 路由器和部分寄存器行为。',
             'Two virtual ports.\nPresents the ASM4242 device identity to test guest driver detection.':
                 '提供 2 个虚拟端口。\n呈现 ASM4242 设备标识，适合测试客户机驱动识别。',
-            'Two virtual ports.\nEmulates an AMD USB4 router identity and uses the generic QEMU USB4 PCI device ID.':
-                '提供 2 个虚拟端口。\n模拟 AMD USB4 路由器标识，主控在 PCI 设备列表中仍显示为通用 QEMU USB4。',
+            'Two virtual ports.\nEmulates the AMD Rembrandt USB4 host router.':
+                '提供 2 个虚拟端口。\n模拟 AMD Rembrandt USB4 主路由器。',
             'Single-port Thunderbolt 3 controller emulating the low-power JHL6240.\nConnects one dock for testing early Thunderbolt 3 device detection.':
                 '雷电 3 单口主控，模拟低功耗版 JHL6240。\n可直连 1 个扩展坞，适合测试早期雷电 3 设备识别。',
             'Dual-port Thunderbolt 3 controller emulating the JHL7540.\nConnects two docks for testing Titan Ridge firmware connection management.':
@@ -46,6 +77,39 @@
             'Direct PCIe connection': '直接连接 PCIe',
         },
         zh_TW: {
+            'Controller faults': '控制器故障',
+            'Clear reply rule': '清除回應規則',
+            'Drop next control reply': '捨棄下一筆控制回應',
+            'Delay next control reply': '延遲下一筆控制回應',
+            'Reset host router': '重設主機路由器',
+            'Reset host interface': '重設主機介面',
+            'This affects all ports on the controller. Unmount connected drives first.': '操作會影響此控制器的所有連接埠，請先卸載連接的磁碟。',
+            'Rule matches / triggers': '規則符合 / 觸發',
+            'Dropped / delayed / pending': '捨棄 / 延遲 / 等候中',
+            'Router / interface resets': '路由器 / 介面重設',
+            'Tunnel authorization': '隧道授權',
+            'Guest approval': '客體授權',
+            'Boot ACL': '開機允許清單',
+            'VirtIO-GPU secondary monitor': 'VirtIO-GPU 副螢幕',
+            'Secondary resolution': '副螢幕解析度',
+            'Primary monitor': '主螢幕',
+            'Open secondary monitor': '獨立視窗查看副螢幕',
+            'Allow pop-ups to open the secondary monitor.': '請允許彈出視窗以開啟副螢幕。',
+            'Waiting for secondary monitor': '等待副螢幕連線',
+            'Auto refresh': '自動重新整理',
+            'Full screen': '全螢幕',
+            'Read-only': '唯讀',
+            'Simulate link failure': '模擬鏈路故障',
+            'Recover link': '恢復鏈路',
+            'Link speed': '鏈路速率',
+            'Link mode': '鏈路模式',
+            'Link failure': '鏈路故障',
+            'Unmount all drives on this link first.': '請先卸載這條鏈路上的所有磁碟。',
+            'Disconnect the link before changing its mode.': '切換速率或通道數前，請先中斷鏈路。',
+            'Connection location': '連接位置',
+            'Motherboard': '主機板',
+            'Internal PCIe slot': '擴充基座內部 PCIe 插槽',
+            'Disconnecting the dock removes this card from the guest. The VM reserves it until shutdown. Stop using the card before disconnecting.': '中斷擴充基座時，客體將移除此卡。虛擬機關機前仍會保留裝置。中斷前請先停止使用。',
             'For Internet access, enable DHCP or configure an address, gateway and DNS on the guest Thunderbolt interface.':
                 '如需連網，請在客體的雷電介面上啟用 DHCP，或設定 IP 位址、閘道和 DNS。僅本機連結模式無法存取網際網路。',
             'Connection type': '連線類型',
@@ -65,17 +129,15 @@
             'Controller model': '控制器型號',
             'Controller PCI ID ({0})': '控制器 PCI ID（{0}）',
             'PCIe bridge ID ({0})': 'PCIe 橋接器 ID（{0}）',
-            'PCIe bridge ID (Titan Ridge compatibility) {0}':
-                'PCIe 橋接器 ID（Titan Ridge 相容）{0}',
             'Thunderbolt dock port': 'Thunderbolt 擴充基座連接埠',
             'Recommended default. Two virtual ports.\nConnects docks and multiple NVMe data disks, with dock cascading support.':
                 '預設推薦。提供 2 個虛擬連接埠。\n可連接擴充基座和多顆 NVMe 資料碟，也支援擴充基座串接。',
-            'Two virtual ports.\nEmulates the Alder Lake-P integrated USB4 router and selected register behavior.\nExposes the generic QEMU USB4 device identity.':
-                '提供 2 個虛擬連接埠。\n模擬 Alder Lake-P 整合控制器的 USB4 路由器與部分暫存器行為。\n向客體呈現通用 QEMU USB4 裝置識別資訊。',
+            'Two virtual ports.\nEmulates the Alder Lake-P integrated USB4 router and selected register behavior.':
+                '提供 2 個虛擬連接埠。\n模擬 Alder Lake-P 整合控制器的 USB4 路由器與部分暫存器行為。',
             'Two virtual ports.\nPresents the ASM4242 device identity to test guest driver detection.':
                 '提供 2 個虛擬連接埠。\n呈現 ASM4242 裝置識別資訊，適合測試客體驅動程式辨識。',
-            'Two virtual ports.\nEmulates an AMD USB4 router identity and uses the generic QEMU USB4 PCI device ID.':
-                '提供 2 個虛擬連接埠。\n模擬 AMD USB4 路由器的識別資訊，控制器在 PCI 裝置清單中仍顯示為通用 QEMU USB4。',
+            'Two virtual ports.\nEmulates the AMD Rembrandt USB4 host router.':
+                '提供 2 個虛擬連接埠。\n模擬 AMD Rembrandt USB4 主路由器。',
             'Single-port Thunderbolt 3 controller emulating the low-power JHL6240.\nConnects one dock for testing early Thunderbolt 3 device detection.':
                 'Thunderbolt 3 單埠控制器，模擬低功耗版 JHL6240。\n可直連 1 個擴充基座，適合測試早期 Thunderbolt 3 裝置的辨識。',
             'Dual-port Thunderbolt 3 controller emulating the JHL7540.\nConnects two docks for testing Titan Ridge firmware connection management.':

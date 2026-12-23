@@ -6,6 +6,52 @@ Ext.define('PVE.qemu.PCIInputPanel', {
     controller: {
         xclass: 'Ext.app.ViewController',
 
+        rawFunctions: function () {
+            // Filtering the picker must not change the slot or IOMMU group membership.
+            const data = this.lookup('selector').getStore().getData();
+            return (data.getSource() || data).getRange();
+        },
+
+        firstFunction: function (slot) {
+            return this.rawFunctions()
+                .filter((rec) => rec.data.id.startsWith(slot + '.'))
+                .sort((a, b) => a.data.id.localeCompare(b.data.id))[0];
+        },
+
+        resolveFunction: function (id) {
+            return id.includes('.')
+                ? this.lookup('selector').getStore().getById(id)
+                : this.firstFunction(id);
+        },
+
+        updateGroupWarning: function () {
+            const selector = this.lookup('selector');
+            const warning = this.lookup('group_warning');
+            const value = selector.getValue();
+            if (selector.isDisabled() || typeof value !== 'string' || !value) {
+                warning.hide();
+                return;
+            }
+            const ids = value.split(';');
+            const slots = new Set(ids.map((id) => id.split('.')[0]));
+            const wholeSlot = ids.length === 1 && this.lookup('all_functions').getValue();
+            const functions = this.rawFunctions();
+            const groups = new Set();
+            for (const { data } of functions) {
+                const slot = data.id.split('.')[0];
+                if (ids.includes(data.id) || ids.includes(slot) || (wholeSlot && slots.has(slot))) {
+                    if (data.iommugroup != null && data.iommugroup !== -1) {
+                        groups.add(data.iommugroup);
+                    }
+                }
+            }
+            warning.setVisible(
+                functions.some(
+                    ({ data }) => groups.has(data.iommugroup) && !slots.has(data.id.split('.')[0]),
+                ),
+            );
+        },
+
         setVMConfig: function (vmconfig) {
             let me = this;
             let view = me.getView();
@@ -16,26 +62,29 @@ Ext.define('PVE.qemu.PCIInputPanel', {
 
             let values = PVE.Parser.parsePropertyString(hostpci, 'host');
             if (values.host) {
-                if (!values.host.match(/^[0-9a-f]{4}:/i)) {
-                    // add optional domain
-                    values.host = '0000:' + values.host;
+                values.host = values.host
+                    .toLowerCase()
+                    .split(';')
+                    .map((id) => (/^[0-9a-f]{4}:/.test(id) ? id : '0000:' + id))
+                    .join(';');
+                if (values.host.includes(';')) {
+                    me.originalList = values.host;
                 }
-                if (values.host.length < 11) {
-                    // 0000:00:00 format not 0000:00:00.0
-                    values.host += '.0';
+                if (/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}$/.test(values.host)) {
+                    // The node's PCI list may omit function zero, e.g. a filtered ISA bridge.
+                    me.originalSlot = values.host;
+                    values.host = me.firstFunction(values.host)?.data.id ?? values.host;
                     values.multifunction = true;
                 }
-                values.type = 'raw';
-            } else if (values.mapping) {
-                values.type = 'mapped';
             }
+            values[view.sourceField] = values.host ? 'raw' : 'mapped';
             me.configuredMDev = values.mdev
                 ? {
-                      selector: values.type === 'raw' ? 'selector' : 'mapped_selector',
+                      selector: values.host ? 'selector' : 'mapped_selector',
                       value: values.host || values.mapping,
                   }
                 : undefined;
-            vm.set('isMapped', values.type !== 'raw');
+            vm.set('isMapped', !values.host);
 
             values['x-vga'] = PVE.Parser.parseBoolean(values['x-vga'], 0);
             values.pcie = PVE.Parser.parseBoolean(values.pcie, 0);
@@ -43,7 +92,40 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             values.display = PVE.Parser.parseBoolean(values.display, 0);
             values.ramfb = PVE.Parser.parseBoolean(values.ramfb, 0);
 
+            const position = me.lookup('position');
+            const occupied = new Set();
+            const choices = [['board', gettext('Motherboard')]];
+            for (const [id, spec] of Object.entries(vmconfig)) {
+                if (/^hostpci\d+$/.test(id) && id !== view.confid && spec) {
+                    const card = PVE.Parser.parsePropertyString(spec, 'host');
+                    occupied.add(card['tb-dock'] + ':' + card['tb-slot']);
+                }
+            }
+            for (const id of Object.keys(vmconfig).sort()) {
+                if (!/^tbdock[0-3]$/.test(id) || !vmconfig[id]) {
+                    continue;
+                }
+                for (const slot of [1, 2]) {
+                    const key = id + ':' + slot;
+                    if (!occupied.has(key)) {
+                        choices.push([
+                            key,
+                            id + ' · ' + gettext('Internal PCIe slot') + ' ' + slot,
+                        ]);
+                    }
+                }
+            }
+            const current = values['tb-dock'];
+            const available =
+                PVE.qemu.Architecture.isQ35Machine(vmconfig.machine, view.nodename) &&
+                !/(^|,)viommu=/.test(vmconfig.machine) &&
+                !PVE.Parser.parseBoolean(values['legacy-igd'], false) &&
+                choices.length > 1;
+            position.store.loadData(choices);
+            position.setVisible(!!current || available);
+            values.position = current ? current + ':' + values['tb-slot'] : 'board';
             view.setValues(values);
+            me.updatePosition(position, values.position);
             if (!PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine, view.nodename)) {
                 // machine is not set to some variant of q35, so we disable pcie
                 let pcie = me.lookup('pcie');
@@ -56,9 +138,59 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             }
         },
 
+        updatePosition: function (field, value) {
+            const me = this;
+            if (!me.vmconfig || !value) {
+                return;
+            }
+            const dock = value !== 'board';
+            const pcie = me.lookup('pcie');
+            if (dock && !me.docked) {
+                me.previousPcie = pcie.getValue();
+                pcie.setValue(true);
+            } else if (!dock && me.docked) {
+                pcie.setValue(me.previousPcie);
+            }
+            me.docked = dock;
+            pcie.setDisabled(
+                dock ||
+                    !PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine, me.getView().nodename),
+            );
+            me.lookup('dockNote').setVisible(dock);
+            me.lookup('display').setDisabled(dock);
+            me.getView().down('[name=x-vga]').setDisabled(dock);
+            me.getViewModel().set('docked', dock);
+        },
+
         selectorEnable: function (selector) {
             let me = this;
             me.pciDevChange(selector, selector.getValue());
+        },
+
+        retryMDev: function (combo) {
+            const store = combo.getStore();
+            if (
+                !combo.pciIdOrMapping ||
+                store.getCount() ||
+                store.isLoading() ||
+                store.hasPendingLoad()
+            ) {
+                return;
+            }
+            const proxy = store.getProxy();
+            store.load({
+                callback: function (records, operation, success) {
+                    if (
+                        success &&
+                        records.length &&
+                        !combo.destroyed &&
+                        combo.hasFocus &&
+                        store.getProxy() === proxy
+                    ) {
+                        combo.expand();
+                    }
+                },
+            });
         },
 
         updateAllFunctions: function () {
@@ -85,15 +217,31 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             if (pcisel.isDisabled()) {
                 return;
             }
+            me.updateGroupWarning();
+            const list = pcisel.reference === 'selector' && !!value && value === me.originalList;
+            me.getViewModel().set('explicitFunctions', list);
             let mdevfield = me.lookup('mdev');
+            // A profile belongs to its parent, even if two cards list the same type.
+            const source = value && `${pcisel.reference}:${value}`;
+            if (me.mdevSource && source !== me.mdevSource) {
+                mdevfield.clearValue();
+                // Detach the in-flight request even when the next card has no MDev API.
+                mdevfield.getStore().setProxy({ type: 'memory' });
+                mdevfield.getStore().removeAll();
+                mdevfield.pciIdOrMapping = undefined;
+            }
+            me.mdevSource = source;
             if (!value) {
-                if (!pcisel.isDisabled()) {
-                    mdevfield.setDisabled(true);
-                }
+                mdevfield.setDisabled(true);
                 return;
             }
             let pciDev = pcisel.getStore().getById(value);
             me.validateDisplayDevice();
+            if (list) {
+                mdevfield.setDisabled(true);
+                me.lookup('all_functions').setValue(false);
+                return;
+            }
 
             // Keep an existing profile editable when host support is temporarily unavailable.
             // Its store validates the profile, rather than silently dropping it during save.
@@ -114,23 +262,6 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             if (hasMDev) {
                 mdevfield.setPciIdOrMapping(path);
             }
-            if (pcisel.reference === 'selector') {
-                let iommu = pciDev.data.iommugroup;
-                if (iommu === -1) {
-                    return;
-                }
-                // try to find out if there are more devices in that iommu group
-                let id = path.substring(0, 5); // 00:00
-                let count = 0;
-                pcisel.getStore().each(({ data }) => {
-                    if (data.iommugroup === iommu && data.id.substring(0, 5) !== id) {
-                        count++;
-                        return false;
-                    }
-                    return true;
-                });
-                me.lookup('group_warning').setVisible(count > 0);
-            }
         },
 
         onGetValues: function (values) {
@@ -146,10 +277,8 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 // FIXME: what if no confid was found??
             }
 
-            values.host?.replace(/^0000:/, ''); // remove optional '0000' domain
-
-            if (values.multifunction && values.host) {
-                values.host = values.host.substring(0, values.host.indexOf('.')); // skip the '.X'
+            if (values.multifunction && values.host && !values.host.includes(';')) {
+                values.host = values.host.split('.')[0];
             }
             delete values.multifunction;
 
@@ -169,7 +298,17 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 delete values.ramfb;
             }
 
-            delete values.type;
+            if (values.position && values.position !== 'board') {
+                const [dock, slot] = values.position.split(':');
+                values['tb-dock'] = dock;
+                values['tb-slot'] = slot;
+                values.pcie = 1;
+                for (const key of ['x-vga', 'display', 'ramfb']) {
+                    delete values[key];
+                }
+            }
+            delete values.position;
+            delete values[view.sourceField];
 
             // Keep options configured outside this editor when replacing the property string.
             let original = PVE.Parser.parsePropertyString(me.vmconfig[view.confid], 'host');
@@ -189,7 +328,9 @@ Ext.define('PVE.qemu.PCIInputPanel', {
         data: {
             isMapped: true,
             hasMDev: false,
+            explicitFunctions: false,
             consoleDisplay: false,
+            docked: false,
         },
     },
 
@@ -209,7 +350,28 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             throw 'no node name specified';
         }
 
+        // Ext groups radios by name, including other open PCI editors.
+        me.sourceField = me.getId() + '-source';
         me.columnT = [
+            {
+                xtype: 'proxmoxKVComboBox',
+                name: 'position',
+                reference: 'position',
+                fieldLabel: gettext('Connection location'),
+                comboItems: [['board', gettext('Motherboard')]],
+                allowBlank: false,
+                hidden: true,
+                listeners: { change: 'updatePosition' },
+            },
+            {
+                xtype: 'displayfield',
+                reference: 'dockNote',
+                hidden: true,
+                userCls: 'pmx-hint',
+                value: gettext(
+                    'Disconnecting the dock removes this card from the guest. The VM reserves it until shutdown. Stop using the card before disconnecting.',
+                ),
+            },
             {
                 xtype: 'displayfield',
                 reference: 'iommu_warning',
@@ -236,7 +398,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
         me.column1 = [
             {
                 xtype: 'radiofield',
-                name: 'type',
+                name: me.sourceField,
                 inputValue: 'mapped',
                 checked: true,
                 boxLabel: gettext('Mapped Device'),
@@ -255,6 +417,9 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 bind: {
                     disabled: '{!isMapped}',
                 },
+                onLoadCallBack: function () {
+                    me.getController().selectorEnable(me.lookup('mapped_selector'));
+                },
                 listeners: {
                     change: 'pciDevChange',
                     enable: 'selectorEnable',
@@ -262,7 +427,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             },
             {
                 xtype: 'radiofield',
-                name: 'type',
+                name: me.sourceField,
                 inputValue: 'raw',
                 boxLabel: gettext('Raw Device'),
             },
@@ -278,6 +443,13 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 bind: {
                     disabled: '{isMapped}',
                 },
+                isValueInStore: function (value) {
+                    const controller = me.getController();
+                    if (value && value === controller.originalList) {
+                        return value.split(';').every((id) => controller.resolveFunction(id));
+                    }
+                    return Proxmox.form.ComboGrid.prototype.isValueInStore.call(this, value);
+                },
                 onLoadCallBack: function (store, records, success) {
                     if (!success || !records.length) {
                         return;
@@ -285,7 +457,24 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                     me.lookup('iommu_warning').setVisible(
                         records.every((val) => val.data.iommugroup === -1),
                     );
-                    me.getController().selectorEnable(me.lookup('selector'));
+                    const controller = me.getController();
+                    const selector = me.lookup('selector');
+                    const slot = controller.originalSlot;
+                    const selected = selector.getValue();
+                    if (
+                        slot &&
+                        me.lookup('all_functions').getValue() &&
+                        typeof selected === 'string' &&
+                        selected.split('.')[0] === slot &&
+                        !selector.isDirty()
+                    ) {
+                        const first = controller.firstFunction(slot);
+                        if (first && first.data.id !== selected) {
+                            selector.setValue(first.data.id);
+                            selector.resetOriginalValue();
+                        }
+                    }
+                    controller.selectorEnable(selector);
                 },
                 listeners: {
                     change: 'pciDevChange',
@@ -300,9 +489,14 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 labelAlign: 'right',
                 name: 'multifunction',
                 bind: {
-                    disabled: '{isMapped || hasMDev}',
+                    disabled: '{isMapped || hasMDev || explicitFunctions}',
                 },
-                listeners: { change: 'validateDisplayDevice' },
+                listeners: {
+                    change: function () {
+                        me.getController().updateGroupWarning();
+                        me.getController().validateDisplayDevice();
+                    },
+                },
             },
         ];
 
@@ -315,6 +509,13 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 fieldLabel: gettext('MDev Type'),
                 nodename: me.nodename,
                 listeners: {
+                    beforequery: function ({ combo, forceAll }) {
+                        if (forceAll) {
+                            me.getController().retryMDev(combo);
+                        }
+                    },
+                    // Alt+Down opens the picker directly without a beforequery event.
+                    expand: 'retryMDev',
                     change: 'updateAllFunctions',
                     enable: 'updateAllFunctions',
                     disable: 'updateAllFunctions',
@@ -340,17 +541,15 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                         );
                     }
                     let selector = me.lookup('selector');
-                    let device = selector.getStore().getById(selector.getValue());
+                    const host = selector.getValue();
+                    let device =
+                        typeof host === 'string' &&
+                        me.getController().resolveFunction(host.split(';')[0]);
                     let allFunctions = me.lookup('all_functions');
                     if (allFunctions.getValue() && !allFunctions.isDisabled()) {
                         // The backend displays the first function of the whole-slot assignment.
                         let slot = selector.getValue()?.replace(/\.[0-9a-f]$/i, '');
-                        let functions = selector
-                            .getStore()
-                            .getRange()
-                            .filter((rec) => rec.data.id.startsWith(`${slot}.`))
-                            .sort((a, b) => a.data.id.localeCompare(b.data.id));
-                        device = functions[0] || device;
+                        device = me.getController().firstFunction(slot) || device;
                     }
                     if (
                         this.getValue() &&
@@ -367,7 +566,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 xtype: 'proxmoxcheckbox',
                 name: 'ramfb',
                 fieldLabel: gettext('RAMFB boot display'),
-                bind: { disabled: '{!consoleDisplay}' },
+                bind: { disabled: '{!consoleDisplay || docked}' },
                 getErrors: function () {
                     if (!this.getValue() || !me.lookup('display').getValue()) {
                         return [];

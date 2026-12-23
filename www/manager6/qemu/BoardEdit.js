@@ -167,7 +167,12 @@ Ext.define('PVE.qemu.BoardEdit', {
                 ),
             ].map((name) => [name, name]));
             const slots = board.profile(config)?.pcieSlots ?? Array.from({ length: 16 }, (_, i) => i + 4);
-            const ports = slots.filter((n) => !config['hostpci' + (n - 4)]).map((n) => n.toString(16) + '.0');
+            const ports = slots
+                .filter((n) => {
+                    const pci = config['hostpci' + (n - 4)];
+                    return !pci || PVE.Parser.parsePropertyString(pci, 'host')['tb-dock'];
+                })
+                .map((n) => n.toString(16) + '.0');
             choose('addr', 'PCIe', ports.filter((a) => !devices.some((x) => x.addr === a)).map((a) => [a, a]));
             d.slot = d.id;
         } else if (adding && type === 'pm1') {
