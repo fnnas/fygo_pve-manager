@@ -43,7 +43,37 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             values.display = PVE.Parser.parseBoolean(values.display, 0);
             values.ramfb = PVE.Parser.parseBoolean(values.ramfb, 0);
 
+            const position = me.lookup('position');
+            const occupied = new Set();
+            const choices = [['board', gettext('Motherboard')]];
+            for (const [id, spec] of Object.entries(vmconfig)) {
+                if (/^hostpci\d+$/.test(id) && id !== view.confid && spec) {
+                    const card = PVE.Parser.parsePropertyString(spec, 'host');
+                    occupied.add(card['tb-dock'] + ':' + card['tb-slot']);
+                }
+            }
+            for (const id of Object.keys(vmconfig).sort()) {
+                if (!/^tbdock[0-3]$/.test(id) || !vmconfig[id]) {
+                    continue;
+                }
+                for (const slot of [1, 2]) {
+                    const key = id + ':' + slot;
+                    if (!occupied.has(key)) {
+                        choices.push([key, id + ' · ' + gettext('Internal PCIe slot') + ' ' + slot]);
+                    }
+                }
+            }
+            const current = values['tb-dock'];
+            const available =
+                PVE.qemu.Architecture.isQ35Machine(vmconfig.machine, view.nodename) &&
+                !/(^|,)viommu=/.test(vmconfig.machine) &&
+                !PVE.Parser.parseBoolean(values['legacy-igd'], false) &&
+                choices.length > 1;
+            position.store.loadData(choices);
+            position.setVisible(!!current || available);
+            values.position = current ? current + ':' + values['tb-slot'] : 'board';
             view.setValues(values);
+            me.updatePosition(position, values.position);
             if (!PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine, view.nodename)) {
                 // machine is not set to some variant of q35, so we disable pcie
                 let pcie = me.lookup('pcie');
@@ -54,6 +84,30 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             if (values.romfile) {
                 me.lookup('romfile').setVisible(true);
             }
+        },
+
+        updatePosition: function (field, value) {
+            const me = this;
+            if (!me.vmconfig || !value) {
+                return;
+            }
+            const dock = value !== 'board';
+            const pcie = me.lookup('pcie');
+            if (dock && !me.docked) {
+                me.previousPcie = pcie.getValue();
+                pcie.setValue(true);
+            } else if (!dock && me.docked) {
+                pcie.setValue(me.previousPcie);
+            }
+            me.docked = dock;
+            pcie.setDisabled(
+                dock || !PVE.qemu.Architecture.isQ35Machine(me.vmconfig.machine, me.getView().nodename),
+            );
+            me.lookup('dockNote').setVisible(dock);
+            me.lookup('display').setDisabled(dock);
+            me.getView().down('[name=x-vga]').setDisabled(dock);
+            me.getViewModel().set('docked', dock);
+            me.lookup('mdev').setDisabled(dock || !me.mdevAvailable);
         },
 
         selectorEnable: function (selector) {
@@ -87,6 +141,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             }
             let mdevfield = me.lookup('mdev');
             if (!value) {
+                me.mdevAvailable = false;
                 if (!pcisel.isDisabled()) {
                     mdevfield.setDisabled(true);
                 }
@@ -101,7 +156,8 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 me.configuredMDev?.selector === pcisel.reference &&
                 me.configuredMDev.value === value;
             let hasMDev = !!pciDev?.data.mdev || configuredMDev;
-            mdevfield.setDisabled(!hasMDev);
+            me.mdevAvailable = hasMDev;
+            mdevfield.setDisabled(me.docked || !hasMDev);
             if (!pciDev) {
                 return;
             }
@@ -169,6 +225,16 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 delete values.ramfb;
             }
 
+            if (values.position && values.position !== 'board') {
+                const [dock, slot] = values.position.split(':');
+                values['tb-dock'] = dock;
+                values['tb-slot'] = slot;
+                values.pcie = 1;
+                for (const key of ['x-vga', 'display', 'ramfb', 'mdev']) {
+                    delete values[key];
+                }
+            }
+            delete values.position;
             delete values.type;
 
             // Keep options configured outside this editor when replacing the property string.
@@ -190,6 +256,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
             isMapped: true,
             hasMDev: false,
             consoleDisplay: false,
+            docked: false,
         },
     },
 
@@ -210,6 +277,25 @@ Ext.define('PVE.qemu.PCIInputPanel', {
         }
 
         me.columnT = [
+            {
+                xtype: 'proxmoxKVComboBox',
+                name: 'position',
+                reference: 'position',
+                fieldLabel: gettext('Connection location'),
+                comboItems: [['board', gettext('Motherboard')]],
+                allowBlank: false,
+                hidden: true,
+                listeners: { change: 'updatePosition' },
+            },
+            {
+                xtype: 'displayfield',
+                reference: 'dockNote',
+                hidden: true,
+                userCls: 'pmx-hint',
+                value: gettext(
+                    'Disconnecting the dock removes this card from the guest. The VM reserves it until shutdown. Stop using the card before disconnecting.',
+                ),
+            },
             {
                 xtype: 'displayfield',
                 reference: 'iommu_warning',
@@ -367,7 +453,7 @@ Ext.define('PVE.qemu.PCIInputPanel', {
                 xtype: 'proxmoxcheckbox',
                 name: 'ramfb',
                 fieldLabel: gettext('RAMFB boot display'),
-                bind: { disabled: '{!consoleDisplay}' },
+                bind: { disabled: '{!consoleDisplay || docked}' },
                 getErrors: function () {
                     if (!this.getValue() || !me.lookup('display').getValue()) {
                         return [];

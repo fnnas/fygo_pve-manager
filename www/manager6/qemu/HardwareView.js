@@ -370,6 +370,14 @@ Ext.define('PVE.qemu.HardwareView', {
                         ? 'PVE.qemu.PCIEdit'
                         : undefined,
                 header: gettext('PCI Device') + ' (' + confid + ')',
+                renderer: (value) => {
+                    const pci = PVE.Parser.parsePropertyString(value, 'host');
+                    if (!pci?.['tb-dock']) {
+                        return Ext.htmlEncode(value);
+                    }
+                    const slot = gettext('Internal PCIe slot') + ' ' + pci['tb-slot'];
+                    return Ext.htmlEncode(pci['tb-dock'] + ' · ' + slot + ' — ' + value);
+                },
             };
         }
         for (let i = 0; i < PVE.Utils.hardware_counts.serial; i++) {

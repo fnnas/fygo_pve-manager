@@ -356,7 +356,219 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 { text: gettext('Value'), dataIndex: 'value' },
             ],
         });
+        const controllerFault = (host) => {
+            const path = '/thunderbolt/fault';
+            const status = Ext.create('Ext.form.field.Display', {
+                fieldLabel: gettext('Status'), labelWidth: 100,
+            });
+            const delay = Ext.create('Ext.form.field.Number', {
+                fieldLabel: gettext('Delay') + ' (ms)', hidden: !canEdit, value: 500, allowBlank: false,
+                allowDecimals: false, minValue: 1, maxValue: 60000, disabled: true,
+            });
+            const action = Ext.create('Proxmox.form.KVComboBox', {
+                fieldLabel: gettext('Action'), hidden: !canEdit, value: 'clear', editable: false,
+                comboItems: [
+                    ['clear', gettext('Clear reply rule')],
+                    ['drop', gettext('Drop next control reply')],
+                    ['delay', gettext('Delay next control reply')],
+                    ['router', gettext('Reset host router')],
+                    ['interface', gettext('Reset host interface')],
+                ],
+                listeners: { change: (field, value) => delay.setDisabled(value !== 'delay') },
+            });
+            const win = Ext.create('Ext.window.Window', {
+                title: gettext('Controller faults') + ' · ' + host, modal: true,
+                width: 520, bodyPadding: 12, layout: 'anchor', defaults: { anchor: '100%' },
+                items: [status, action, delay],
+                buttons: [
+                    { text: gettext('Reload'), handler: () => read() },
+                    { text: gettext('Apply'), hidden: !canEdit, handler: () => {
+                        const params = { host, action: action.getValue() };
+                        if (params.action === 'delay') {
+                            if (!delay.isValid()) {
+                                return;
+                            }
+                            params.delay = delay.getValue();
+                        }
+                        const apply = () => {
+                            if (!win.destroyed && canEdit) {
+                                win.setLoading(true);
+                                request(path, 'PUT', params, read, fail);
+                            }
+                        };
+                        if (params.action === 'clear') {
+                            apply();
+                        } else {
+                            Ext.Msg.confirm(gettext('Warning'),
+                                gettext('This affects all ports on the controller. Unmount connected drives first.'),
+                                (choice) => { if (choice === 'yes') { apply(); } });
+                        }
+                    } },
+                ],
+            });
+            const fail = (msg) => {
+                if (!win.destroyed) {
+                    win.setLoading(false);
+                    status.setValue(text(msg));
+                }
+            };
+            function read() {
+                if (win.destroyed) {
+                    return;
+                }
+                win.setLoading(true);
+                request(path, 'GET', { host }, (d) => {
+                    if (!win.destroyed) {
+                        win.setLoading(false);
+                        status.setValue([
+                            text(d.rule || gettext('None')),
+                            gettext('Rule matches / triggers') + ' ' + d.matched + ' / ' + d.fired,
+                            gettext('Dropped / delayed / pending') + ' ' + [d.dropped, d.delayed, d.pending].join(' / '),
+                            gettext('Router / interface resets') + ' ' + d.router + ' / ' + d.interface,
+                        ].join('<br>'));
+                    }
+                }, fail);
+            }
+            win.mon(me, 'destroy', () => win.destroy());
+            win.show();
+            read();
+        };
+        const tbHint = Ext.create('Ext.toolbar.TextItem', { flex: 1, style: 'white-space:normal' });
+        const tbEvents = Ext.create('Ext.grid.Panel', {
+            region: 'south', height: '40%', split: true,
+            title: gettext('Events'),
+            store: { fields: ['host', 'port', 'seq', 'ms', 'up'] },
+            columns: [
+                { text: '#', dataIndex: 'seq', width: 70 },
+                { text: 'ms', dataIndex: 'ms', width: 120 },
+                { text: gettext('Controller'), dataIndex: 'host', flex: 1 },
+                { text: gettext('Port'), dataIndex: 'port', width: 80 },
+                { text: gettext('Connected'), dataIndex: 'up', renderer: enabled },
+            ],
+        });
+        const linkMode = Ext.create('Proxmox.form.KVComboBox', {
+            comboItems: [
+                ['down', gettext('Simulate link failure')], ['up', gettext('Recover link')],
+                ...PVE.qemu.Thunderbolt.linkModes, ['restore', gettext('Restore defaults')],
+            ],
+            value: 'restore', width: 210, disabled: !canEdit,
+        });
+        const tbPorts = Ext.create('Ext.grid.Panel', {
+            region: 'center',
+            store: {
+                fields: ['id', 'host', 'port', 'speed', 'lanes', 'mode', 'fault', 'pcie',
+                    'usb3', 'retimer', 'display_mbps', 'rx_bytes', 'tx_bytes'],
+            },
+            columns: [
+                { text: gettext('Controller'), dataIndex: 'host', flex: 1, minWidth: 130 },
+                { text: gettext('Port'), dataIndex: 'port', width: 65 },
+                { text: gettext('Link mode'), dataIndex: 'mode', width: 105 },
+                { text: gettext('Link speed'), dataIndex: 'speed', width: 160,
+                    renderer: (v, meta, rec) => v ? v + ' Gb/s × ' + rec.get('lanes') : '—' },
+                { text: 'PCIe', dataIndex: 'pcie', renderer: enabled },
+                { text: 'USB3', dataIndex: 'usb3', renderer: enabled },
+                { text: 'Retimer', dataIndex: 'retimer', renderer: enabled },
+                { text: 'DP (Mb/s)', dataIndex: 'display_mbps', width: 100 },
+                { text: 'RX', dataIndex: 'rx_bytes', renderer: Proxmox.Utils.format_size },
+                { text: 'TX', dataIndex: 'tx_bytes', renderer: Proxmox.Utils.format_size },
+                { text: gettext('Link failure'), dataIndex: 'fault', renderer: enabled },
+            ],
+            listeners: {
+                selectionchange: (sel, rows) => {
+                    tbPorts.down('#apply').setDisabled(!canEdit || !rows.length);
+                    tbPorts.down('#fault').setDisabled(!rows.length);
+                },
+            },
+            tbar: {
+                layout: { overflowHandler: 'scroller' },
+                items: [
+                    { text: gettext('Reload'), handler: () => loadLinks() },
+                    { text: gettext('Controller faults'), itemId: 'fault', disabled: true, handler: () => {
+                        const rec = tbPorts.getSelection()[0];
+                        if (rec) {
+                            controllerFault(rec.get('host'));
+                        }
+                    } },
+                    {
+                        text: gettext('VirtIO-GPU secondary monitor'),
+                        itemId: 'monitor', disabled: true,
+                        hidden: !Ext.state.Manager.get('GuiCap').vms['VM.Console'],
+                        handler: () => PVE.qemu.SecondaryMonitor.open(
+                            me.baseUrl + '/thunderbolt/display', me.vmid ?? me.baseUrl.split('/').at(-2),
+                        ),
+                    },
+                ],
+            },
+            bbar: {
+                items: [
+                    linkMode,
+                    { text: gettext('Apply'), itemId: 'apply', disabled: true, handler: () => {
+                        const rec = tbPorts.getSelection()[0];
+                        if (!rec || tbBusy || !canEdit) {
+                            return;
+                        }
+                        const params = { host: rec.get('host'), port: rec.get('port'), mode: linkMode.getValue() };
+                        const apply = () => {
+                            tbBusy = true;
+                            request('/thunderbolt', 'PUT', params, () => {
+                                tbBusy = false;
+                                loadLinks();
+                            }, (msg) => {
+                                tbBusy = false;
+                                Ext.Msg.alert(gettext('Error'), msg);
+                            });
+                        };
+                        if (params.mode === 'down') {
+                            Ext.Msg.confirm(gettext('Warning'), gettext('Unmount all drives on this link first.'),
+                                (choice) => { if (choice === 'yes') { apply(); } });
+                        } else {
+                            apply();
+                        }
+                    } },
+                    tbHint,
+                ],
+            },
+        });
+        const thunderbolt = Ext.create('Ext.panel.Panel', {
+            title: gettext('Thunderbolt'), layout: 'border', items: [tbPorts, tbEvents],
+        });
+        function loadLinks() {
+            if (tbBusy || !me.isVisible(true)) {
+                return;
+            }
+            tbBusy = true;
+            request('/thunderbolt', 'GET', {}, (data) => {
+                tbBusy = false;
+                const selected = tbPorts.getSelection()[0]?.getId();
+                tbPorts.down('#monitor').setDisabled(!Object.values(data).some((state) => state.display));
+                const links = [];
+                const log = [];
+                for (const [host, state] of Object.entries(data)) {
+                    for (const row of state.ports) {
+                        links.push({ ...row, host, id: host + '-' + row.port });
+                    }
+                    log.push(...state.events.map((row) => ({ ...row, host })));
+                }
+                tbPorts.getStore().loadData(links);
+                tbEvents.getStore().loadData(log.sort((a, b) => b.ms - a.ms));
+                const previous = tbPorts.getStore().getById(selected);
+                if (previous) {
+                    tbPorts.getSelectionModel().select(previous);
+                }
+                tbHint.setText(gettext('Disconnect the link before changing its mode.'));
+            }, (msg) => {
+                tbBusy = false;
+                tbPorts.getStore().removeAll();
+                tbPorts.down('#monitor').setDisabled(true);
+                tbEvents.getStore().removeAll();
+                tbHint.setText(msg);
+            });
+        }
         function refresh() {
+            if (me.getActiveTab() === thunderbolt) {
+                loadLinks();
+                return;
+            }
             if (me.destroyed || !me.isVisible(true)) {
                 return;
             }
@@ -428,7 +640,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 }
             }, clear);
         }
-        me.items = [grid, history];
+        me.items = [grid, history, thunderbolt];
         me.callParent();
         const task = { interval: 2000, run: () => {
             if (!busy) {
