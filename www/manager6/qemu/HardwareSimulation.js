@@ -616,7 +616,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
             }
             battery.setValue(data?.sensor.battery ?? null);
             temperature.setValue(data ? data.sensor.temperature / 100 : null);
-            bt.getStore().loadData(data ? [...data.events].reverse() : []);
+            bt.getStore().loadData(data ? PVE.qemu.FnnasBle.rows(data.events) : []);
             const selected = peripheral.getValue();
             const peers = data?.peripherals || [];
             peripheral.getStore().loadData(peers);
@@ -653,32 +653,43 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 request('/bluetooth', 'PUT', { adapter: btAdapter.getValue(), action }, reloadBt, wifiError);
             }
         };
+        const expandBle = (open) => {
+            for (const item of bt.getView().el.dom.querySelectorAll('details')) {
+                item.open = open;
+            }
+        };
         const bt = Ext.create('Ext.grid.Panel', {
+            bufferedRenderer: false,
             bbar: [
                 peripheral, peerStatus, '->',
                 { itemId: 'hid', text: gettext('Test input'), disabled: true, handler: () => operatePeer(false) },
                 { itemId: 'forget', text: gettext('Forget pairing'), disabled: true, handler: () => operatePeer(true) },
             ],
             title: gettext('Bluetooth'),
-            store: { fields: ['seq', 'ms', 'address', 'local', 'name', 'company', 'uuid', 'raw', 'type'] },
+            store: { fields: ['seq', 'ms', 'address', 'local', 'name', 'company', 'uuid', 'raw', 'type', 'parsed'] },
             tbar: [
                 { text: gettext('Reload'), handler: reloadBt }, btAdapter,
+                { text: gettext('Expand all'), handler: () => expandBle(true) },
+                { text: gettext('Collapse all'), handler: () => expandBle(false) },
                 gettext('Battery') + ' (%)', battery, gettext('Temperature') + ' (°C)', temperature,
                 { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => setSensor(false) },
                 { itemId: 'restore', text: gettext('Restore defaults'), disabled: true, handler: () => setSensor(true) },
             ],
             columns: [
-                { text: '#', dataIndex: 'seq', width: 60 },
-                { text: 'ms', dataIndex: 'ms' },
-                { text: gettext('Local'), dataIndex: 'local', renderer: enabled, width: 70 },
-                { text: gettext('Address'), dataIndex: 'address', width: 160, renderer: text },
+                { text: '#', dataIndex: 'seq', width: 44 },
+                { text: 'ms', dataIndex: 'ms', width: 76 },
+                { text: gettext('Local'), dataIndex: 'local', renderer: enabled, width: 58 },
+                { text: gettext('Address'), dataIndex: 'address', width: 148, renderer: text },
+                { text: gettext('Type'), dataIndex: 'type', width: 55 },
+                { text: gettext('Advertising data'), dataIndex: 'raw', minWidth: 154, flex: 2,
+                    cellWrap: true, renderer: PVE.qemu.FnnasBle.raw },
+                { text: gettext('Structured decoding'), dataIndex: 'parsed', minWidth: 294, flex: 3,
+                    sortable: false, cellWrap: true, renderer: PVE.qemu.FnnasBle.render },
                 { text: gettext('Name'), dataIndex: 'name', renderer: text },
-                { text: gettext('Type'), dataIndex: 'type', width: 65 },
                 { text: gettext('Company ID'), dataIndex: 'company' },
                 { text: 'UUID', dataIndex: 'uuid' },
-                { text: gettext('Advertising data'), dataIndex: 'raw', minWidth: 420, flex: 1, renderer: text },
             ],
-            listeners: { activate: reloadBt },
+            listeners: { activate: reloadBt, afterrender: PVE.qemu.FnnasBle.bind },
         });
         me.mon(btAdapter, 'select', showSensor);
         me.mon(peripheral, 'select', showPeer);

@@ -22,6 +22,7 @@ JSSRC= 							\
 	StateProvider.js				\
 	qemu/Architecture.js				\
 	qemu/Board.js				\
+	qemu/FnnasBle.js				\
 	qemu/HardwareSimulation.js			\
 	qemu/BoardEdit.js				\
 	Utils.js					\
