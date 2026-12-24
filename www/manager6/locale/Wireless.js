@@ -1,5 +1,27 @@
 (() => {
     const messages = {
+        'Magic packet': ['魔术包', '魔術封包'],
+        'Pattern match': ['模式匹配', '模式比對'],
+        'GTK rekey failure': ['组密钥更新失败', '群組金鑰更新失敗'],
+        'Network detected': ['发现网络', '偵測到網路'],
+        'WoWLAN packet reception': ['休眠时接收唤醒包', '休眠時接收喚醒封包'],
+        'Wireless wake requires ACPI S3 and guest WoWLAN support. Packet reception takes effect after a cold start.': [
+            '无线唤醒需要虚拟机启用 ACPI S3，且客户机驱动支持 WoWLAN。休眠收包设置在关机再启动后生效。',
+            '無線喚醒需要虛擬機啟用 ACPI S3，且客體驅動程式支援 WoWLAN。休眠收包設定在關機再啟動後生效。',
+        ],
+        'Wake reason': ['唤醒原因', '喚醒原因'],
+        'Simulate wake event': ['模拟唤醒事件', '模擬喚醒事件'],
+        'Scanning or advertising': ['扫描或广播中', '掃描或廣播中'],
+        'Radio conditions': ['无线环境', '無線環境'],
+        'Receive loss': ['接收丢包率', '接收丟包率'],
+        'Transmit loss': ['发送丢包率', '傳送丟包率'],
+        'Interference': ['干扰概率', '干擾機率'],
+        'Coexistence limit': ['共存限速', '共存限速'],
+        'Dropped frames': ['丢帧累计', '丟幀累計'],
+        'The limit applies during Bluetooth activity on 2.4 GHz. Zero disables it.': [
+            '在 2.4 GHz 频段且蓝牙活动时限速。设为 0 关闭。',
+            '在 2.4 GHz 頻段且藍牙活動時限速。設為 0 關閉。',
+        ],
         'Wireless Adapter': ['无线网卡', '無線網路卡'],
         'Simulated hotspots': ['模拟热点', '模擬熱點'],
         'Restore defaults': ['恢复默认值', '還原預設值'],

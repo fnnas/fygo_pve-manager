@@ -3,6 +3,15 @@ Ext.define('PVE.qemu.WirelessEdit', {
     subject: gettext('Wireless Adapter'),
     width: 1040,
     statics: {
+        radioFields: () => [
+            ['interference', gettext('Interference') + ' (%)'],
+            ['rx-loss', gettext('Receive loss') + ' (%)'],
+            ['tx-loss', gettext('Transmit loss') + ' (%)'],
+            ['coex-rate', gettext('Coexistence limit') + ' (kbit/s)'],
+        ].map(([name, fieldLabel]) => ({
+            xtype: 'numberfield', name, fieldLabel, labelWidth: 180, allowDecimals: false,
+            minValue: 0, maxValue: name === 'coex-rate' ? 1000000 : 100, emptyText: '0',
+        })),
         chips: '8822ce 8822be 8821ce 8814ae 8812ae 8821ae 8723de 8822cu 8812cu 8822bu 8812bu 8821cu 8811cu 8723du 8814au 8812au 8821au 8811au 8822cs 8821cs 8822bs 8723ds 8723bs 8723cs'.split(' '),
         modes: ['open', 'wep', 'wpa', 'wpa2', 'wpa3', 'mixed'],
         validChannel: function (value, chip) {
@@ -61,6 +70,9 @@ Ext.define('PVE.qemu.WirelessEdit', {
             value: '8822ce',
         });
         const combo = (chip) => /^(?:8723|8821|8822)/u.test(chip);
+        const wakeRx = Ext.create('Proxmox.form.Checkbox', {
+            name: 'wake-rx', fieldLabel: gettext('WoWLAN packet reception'), checked: false,
+        });
         const bluetooth = Ext.create('Proxmox.form.Checkbox', {
             name: 'bluetooth', fieldLabel: gettext('Bluetooth'), checked: true,
         });
@@ -150,7 +162,12 @@ Ext.define('PVE.qemu.WirelessEdit', {
                 const options = { ...values, family: 'rtw88',
                     bluetooth: combo(chipField.getValue()) && bluetooth.getValue() ? 1 : 0 };
                 delete options.delete;
-                for (const key of ['rate', 'tag', 'macaddr', 'group']) {
+                if (wakeRx.getValue()) {
+                    options['wake-rx'] = 1;
+                } else {
+                    delete options['wake-rx'];
+                }
+                for (const key of ['rate', 'tag', 'macaddr', 'group', 'interference', 'tx-loss', 'rx-loss', 'coex-rate']) {
                     if (!options[key]) {
                         delete options[key];
                     }
@@ -173,6 +190,7 @@ Ext.define('PVE.qemu.WirelessEdit', {
                     comboItems: [['rtw88', 'rtw88']], value: 'rtw88', allowBlank: false },
                 chipField,
                 bluetooth,
+                wakeRx,
                 { xtype: 'textfield', name: 'macaddr', fieldLabel: gettext('MAC address'),
                     emptyText: gettext('auto'), vtype: 'MacAddress' },
             ],
@@ -184,9 +202,11 @@ Ext.define('PVE.qemu.WirelessEdit', {
                     regex: /^[A-Za-z0-9_-]{1,32}$/u, emptyText: gettext('Isolated') },
                 { xtype: 'numberfield', name: 'rate', minValue: 0, fieldLabel: gettext('Rate limit') + ' (MB/s)',
                     emptyText: gettext('unlimited'), decimalPrecision: 3 },
+                ...api.radioFields(),
             ],
             columnB: [grid, { xtype: 'displayfield', userCls: 'pmx-hint',
                 value: gettext('RSSI affects signal reporting only. Use the adapter rate limit to control bandwidth.') +
+                    '<br>' + gettext('Wireless wake requires ACPI S3 and guest WoWLAN support. Packet reception takes effect after a cold start.') +
                     '<br>' + gettext('Default password for encrypted hotspots is password12345. WEP accepts 5 or 13 bytes and WPA accepts 8 to 63 bytes. Use test credentials only.') }],
         });
         me.items = [panel];
@@ -211,6 +231,7 @@ Ext.define('PVE.qemu.WirelessEdit', {
                 }
                 const p = PVE.Parser.parsePropertyString(conf[me.confid]);
                 panel.setValues(p);
+                wakeRx.setValue(PVE.Parser.parseBoolean(p['wake-rx'], false));
                 bluetooth.setDisabled(!combo(p.chip));
                 bluetooth.setValue(PVE.Parser.parseBoolean(p.bluetooth, combo(p.chip)));
                 if (p.air) {

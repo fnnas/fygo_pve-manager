@@ -382,6 +382,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 ? gettext('Connected') + ': ' + text(current.ssid) + ' (' + text(current.bssid) + ')'
                 : id ? gettext('Disconnected') : gettext('No data'));
             wifi.down('#add').setDisabled(!canEditWifi || !id || aps.length >= 32);
+            wifi.down('#environment').setDisabled(!id);
             wifi.down('#restore').setDisabled(!canEditWifi || !id);
             const selected = wifi.getSelection()[0];
             const value = strength.getValue();
@@ -517,6 +518,91 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 },
             });
         };
+        const editEnvironment = () => {
+            const id = adapter.getValue();
+            request('/radio', 'GET', { adapter: id }, (data) => {
+                if (id !== adapter.getValue()) {
+                    return;
+                }
+                const canWake = Ext.state.Manager.get('GuiCap').vms['VM.PowerMgmt'];
+                const wake = Number(data.wow);
+                const remote = Number(data['remote-wake']);
+                const events = [
+                    ['magic', gettext('Magic packet'), wake & 4],
+                    ['pattern', gettext('Pattern match'), wake & 2],
+                    ['disconnect', gettext('Disconnect'), wake & 128],
+                    ['rekey-failure', gettext('GTK rekey failure'), wake & 64],
+                    ['network', gettext('Network detected'), remote & 16],
+                ].filter((entry) => entry[2] && (remote & wake & 1));
+                const flags = Number(data['bt-flags']);
+                const activity = [];
+                if (flags & 4) {
+                    activity.push(gettext('Scanning or advertising'));
+                }
+                if (flags & 1) {
+                    activity.push(gettext('Connected'));
+                }
+                if (flags & 32) {
+                    activity.push('HID');
+                }
+                if (flags & 64) {
+                    activity.push('A2DP');
+                }
+                const state = activity.length ? activity.join(', ') : flags ? gettext('Idle') : gettext('Disabled');
+                const hex = (key, digits) => Number(data[key]).toString(16).padStart(digits, '0');
+                const tdma = data.tdma === undefined || !flags ? '' :
+                    '<br>TDMA · ' + hex('tdma', 10).match(/../gu).reverse().join(' ') +
+                    ' · ' + gettext('Slot') + ' 0x' + hex('tdma-slot', 2) +
+                    '<br>PTA A/B · ' + hex('toggle-a', 8) + ' / ' + hex('toggle-b', 8) +
+                    '<br>BT TX / LNA · ' + Number(data['bt-power']) + ' / ' + Number(data['bt-lna']);
+                const fields = PVE.qemu.WirelessEdit.radioFields().map((field) => ({
+                    ...field, value: data[field.name], readOnly: !canEditWifi, allowBlank: false,
+                }));
+                const form = Ext.create('Ext.form.Panel', {
+                    bodyPadding: 12, defaults: { anchor: '100%' },
+                    items: [...fields, {
+                        xtype: 'displayfield',
+                        value: gettext('Channel') + ' ' + Number(data.channel) +
+                            ' · Bluetooth ' + state + ' (0x' + flags.toString(16) + ')' +
+                            ' · ' + Number(data['effective-rate']) + ' kbit/s<br>' +
+                            gettext('Dropped frames') + ' RX/TX ' + Number(data['rx-drops']) +
+                            '/' + Number(data['tx-drops']) + tdma +
+                            '<br>WoWLAN · ' + gettext('Wake reason') + ' 0x' +
+                            Number(data['wake-reason']).toString(16),
+                    }, {
+                        xtype: 'button', text: gettext('Simulate wake event'), hidden: !events.length,
+                        disabled: !canWake, menu: events.map(([event, label]) => ({
+                            text: label,
+                            handler: () => request('/radio/wake', 'POST', { adapter: id, event },
+                                () => dialog.close(), wifiError),
+                        })),
+                    }, { xtype: 'displayfield', userCls: 'pmx-hint',
+                        value: gettext('The limit applies during Bluetooth activity on 2.4 GHz. Zero disables it.') }],
+                });
+                const apply = (restore) => {
+                    if (!restore && !form.getForm().isValid()) {
+                        return;
+                    }
+                    dialog.setLoading(true);
+                    const params = restore ? { restore: 1 } : form.getForm().getValues();
+                    request('/radio', 'PUT', { ...params, adapter: id }, () => dialog.close(), (msg) => {
+                        if (!dialog.destroyed) {
+                            dialog.setLoading(false);
+                            wifiError(msg);
+                        }
+                    });
+                };
+                const dialog = Ext.create('Ext.window.Window', {
+                    title: gettext('Radio conditions') + ' · ' + id, modal: true, width: 450,
+                    layout: 'fit', items: [form],
+                    buttons: [
+                        { text: gettext('Restore defaults'), disabled: !canEditWifi, handler: () => apply(true) },
+                        { text: gettext('Apply'), disabled: !canEditWifi, handler: () => apply(false) },
+                    ],
+                });
+                dialog.show();
+            }, wifiError);
+        };
         const wifi = Ext.create('Ext.grid.Panel', {
             title: gettext('Wireless Adapter'), store: radios,
             tbar: [
@@ -537,6 +623,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 { xtype: 'tbtext', itemId: 'association', text: '—' },
             ],
             bbar: [
+                { itemId: 'environment', text: gettext('Radio conditions'), disabled: true, handler: editEnvironment },
                 'RSSI (dBm)', slider, strength,
                 { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => {
                     if (strength.isValid()) {
@@ -693,6 +780,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
         });
         me.mon(btAdapter, 'select', showSensor);
         me.mon(peripheral, 'select', showPeer);
+        let tbBusy = false;
         const controllerFault = (host) => {
             const path = '/thunderbolt/fault';
             const status = Ext.create('Ext.form.field.Display', {
