@@ -12,6 +12,7 @@ JSSRC= 							\
 	locale/SDCard.js					\
 	locale/NVMe.js					\
 	locale/CustomMachine.js				\
+	locale/Wireless.js				\
 	locale/Thunderbolt.js				\
 	locale/Battery.js				\
 	locale/UPS.js					\
@@ -283,6 +284,7 @@ JSSRC= 							\
 	qemu/DisplayEdit.js				\
 	qemu/NVMeEdit.js					\
 	qemu/ThunderboltEdit.js				\
+	qemu/WirelessEdit.js				\
 	qemu/ThunderboltPeerEdit.js			\
 	qemu/BatteryEdit.js				\
 	qemu/UPSEdit.js					\

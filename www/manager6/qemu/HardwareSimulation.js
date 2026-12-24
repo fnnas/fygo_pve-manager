@@ -356,6 +356,173 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 { text: gettext('Value'), dataIndex: 'value' },
             ],
         });
+        const radios = Ext.create('Ext.data.Store', {
+            fields: ['adapter', 'ssid', 'bssid', 'security', 'channel', 'rssi'],
+        });
+        const strength = Ext.create('Ext.form.field.Number', {
+            value: -50, minValue: -100, maxValue: -1, allowDecimals: false, allowBlank: false,
+            width: 98, disabled: true,
+        });
+        const slider = Ext.create('Ext.slider.Single', {
+            minValue: -100, maxValue: -1, value: -50, width: 180, disabled: true,
+        });
+        const wifiError = (msg) => Ext.Msg.alert(gettext('Error'), msg);
+        let radioSeq = 0;
+        const reloadRadios = () => {
+            const seq = ++radioSeq;
+            request('/wireless', 'GET', {}, (data) => {
+                if (seq === radioSeq) {
+                    radios.loadData(Object.entries(data).flatMap(([adapter, aps]) =>
+                        aps.map((ap) => ({ ...ap, adapter }))));
+                }
+            }, wifiError);
+        };
+        const updateRadio = (restore) => {
+            const entry = wifi.getSelection()[0];
+            if (!entry || (!restore && !strength.isValid())) {
+                return;
+            }
+            const { adapter, bssid } = entry.data;
+            request('/wireless', 'PUT', restore ? { adapter, restore: 1 } :
+                { adapter, bssid, rssi: strength.getValue() }, reloadRadios, wifiError);
+        };
+        const wifi = Ext.create('Ext.grid.Panel', {
+            title: gettext('Wireless Adapter'), store: radios,
+            tbar: [
+                { text: gettext('Reload'), handler: reloadRadios },
+                'RSSI (dBm)', slider, strength,
+                { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => updateRadio(false) },
+                { itemId: 'restore', text: gettext('Restore defaults'), disabled: true, handler: () => updateRadio(true) },
+            ],
+            columns: [
+                { text: gettext('Device'), dataIndex: 'adapter', width: 100, renderer: text },
+                { text: 'SSID', dataIndex: 'ssid', flex: 1, renderer: text },
+                { text: 'BSSID', dataIndex: 'bssid', width: 165, renderer: text },
+                { text: gettext('Channel'), dataIndex: 'channel' },
+                { text: gettext('Security'), dataIndex: 'security', renderer: text },
+                { text: 'RSSI (dBm)', dataIndex: 'rssi' },
+            ],
+            listeners: {
+                activate: reloadRadios,
+                selectionchange: (_model, rows) => {
+                    const disabled = !rows.length || !Ext.state.Manager.get('GuiCap').vms['VM.Config.Network'];
+                    for (const field of [slider, strength, wifi.down('#apply'), wifi.down('#restore')]) {
+                        field.setDisabled(disabled);
+                    }
+                    if (rows.length) {
+                        strength.setValue(rows[0].get('rssi'));
+                    }
+                },
+            },
+        });
+        me.mon(slider, 'change', (_field, value) => strength.setValue(value));
+        me.mon(strength, 'change', (field, value) => {
+            if (field.isValid()) {
+                slider.setValue(value);
+            }
+        });
+        const btAdapter = Ext.create('Ext.form.field.ComboBox', {
+            width: 110, editable: false, queryMode: 'local', store: [],
+        });
+        const battery = Ext.create('Ext.form.field.Number', {
+            width: 85, minValue: 0, maxValue: 100, allowDecimals: false, allowBlank: false,
+        });
+        const temperature = Ext.create('Ext.form.field.Number', {
+            width: 100, minValue: -40, maxValue: 125, decimalPrecision: 2, allowBlank: false,
+        });
+        let devices = {};
+        let btSeq = 0;
+        const peripheral = Ext.create('Ext.form.field.ComboBox', {
+            width: 185, editable: false, queryMode: 'local', valueField: 'id', displayField: 'name',
+            store: { fields: ['id', 'name', 'paired', 'connected', 'playing', 'bytes'] },
+        });
+        const peerStatus = Ext.create('Ext.toolbar.TextItem');
+        const showPeer = () => {
+            const item = peripheral.getSelection()?.data;
+            const disabled = !item || !Ext.state.Manager.get('GuiCap').vms['VM.Config.Network'];
+            bt.down('#forget').setDisabled(disabled || !item?.paired);
+            bt.down('#hid').setDisabled(disabled || !item?.connected || ![3, 4].includes(item?.id));
+            peerStatus.setText(item ? [
+                item.paired ? gettext('Paired') : gettext('Unpaired'),
+                item.connected ? gettext('Connected') : gettext('Disconnected'),
+                item.playing ? gettext('Playing') : '',
+                item.bytes === undefined ? '' : item.bytes + ' B',
+            ].filter(Boolean).join(' · ') : '');
+        };
+        const showSensor = () => {
+            const data = devices[btAdapter.getValue()];
+            const disabled = !data || !Ext.state.Manager.get('GuiCap').vms['VM.Config.Network'];
+            for (const field of [battery, temperature, bt.down('#apply'), bt.down('#restore')]) {
+                field.setDisabled(disabled);
+            }
+            battery.setValue(data?.sensor.battery ?? null);
+            temperature.setValue(data ? data.sensor.temperature / 100 : null);
+            bt.getStore().loadData(data ? [...data.events].reverse() : []);
+            const selected = peripheral.getValue();
+            const peers = data?.peripherals || [];
+            peripheral.getStore().loadData(peers);
+            peripheral.setValue(peers.some((item) => item.id === selected) ? selected : peers[0]?.id ?? null);
+            showPeer();
+        };
+        const reloadBt = () => {
+            const seq = ++btSeq;
+            request('/bluetooth', 'GET', {}, (data) => {
+                if (seq !== btSeq || bt.destroyed) {
+                    return;
+                }
+                devices = data;
+                const ids = Object.keys(data).sort();
+                const current = btAdapter.getValue();
+                btAdapter.setStore(ids);
+                btAdapter.setValue(ids.includes(current) ? current : ids[0] ?? null);
+                showSensor();
+            }, wifiError);
+        };
+        const setSensor = (restore) => {
+            const adapter = btAdapter.getValue();
+            if (!adapter || (!restore && (!battery.isValid() || !temperature.isValid()))) {
+                return;
+            }
+            request('/bluetooth', 'PUT', restore ? { adapter, restore: 1 } : {
+                adapter, battery: battery.getValue(), temperature: Math.round(temperature.getValue() * 100),
+            }, reloadBt, wifiError);
+        };
+        const operatePeer = (forget) => {
+            const id = peripheral.getValue();
+            if (id) {
+                const action = forget ? 'forget-' + id : id === 3 ? 'keyboard' : 'mouse';
+                request('/bluetooth', 'PUT', { adapter: btAdapter.getValue(), action }, reloadBt, wifiError);
+            }
+        };
+        const bt = Ext.create('Ext.grid.Panel', {
+            bbar: [
+                peripheral, peerStatus, '->',
+                { itemId: 'hid', text: gettext('Test input'), disabled: true, handler: () => operatePeer(false) },
+                { itemId: 'forget', text: gettext('Forget pairing'), disabled: true, handler: () => operatePeer(true) },
+            ],
+            title: gettext('Bluetooth'),
+            store: { fields: ['seq', 'ms', 'address', 'local', 'name', 'company', 'uuid', 'raw', 'type'] },
+            tbar: [
+                { text: gettext('Reload'), handler: reloadBt }, btAdapter,
+                gettext('Battery') + ' (%)', battery, gettext('Temperature') + ' (°C)', temperature,
+                { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => setSensor(false) },
+                { itemId: 'restore', text: gettext('Restore defaults'), disabled: true, handler: () => setSensor(true) },
+            ],
+            columns: [
+                { text: '#', dataIndex: 'seq', width: 60 },
+                { text: 'ms', dataIndex: 'ms' },
+                { text: gettext('Local'), dataIndex: 'local', renderer: enabled, width: 70 },
+                { text: gettext('Address'), dataIndex: 'address', width: 160, renderer: text },
+                { text: gettext('Name'), dataIndex: 'name', renderer: text },
+                { text: gettext('Type'), dataIndex: 'type', width: 65 },
+                { text: gettext('Company ID'), dataIndex: 'company' },
+                { text: 'UUID', dataIndex: 'uuid' },
+                { text: gettext('Advertising data'), dataIndex: 'raw', minWidth: 420, flex: 1, renderer: text },
+            ],
+            listeners: { activate: reloadBt },
+        });
+        me.mon(btAdapter, 'select', showSensor);
+        me.mon(peripheral, 'select', showPeer);
         const controllerFault = (host) => {
             const path = '/thunderbolt/fault';
             const status = Ext.create('Ext.form.field.Display', {
@@ -569,6 +736,9 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 loadLinks();
                 return;
             }
+            if (me.getActiveTab() === wifi || me.getActiveTab() === bt) {
+                return;
+            }
             if (me.destroyed || !me.isVisible(true)) {
                 return;
             }
@@ -640,7 +810,7 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 }
             }, clear);
         }
-        me.items = [grid, history, thunderbolt];
+        me.items = [grid, history, wifi, bt, thunderbolt];
         me.callParent();
         const task = { interval: 2000, run: () => {
             if (!busy) {
