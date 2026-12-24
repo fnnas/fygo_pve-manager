@@ -309,6 +309,28 @@
     left: 1px;
 }
 
+.pve-ble-preview {
+    position: fixed;
+    z-index: 2;
+    pointer-events: none;
+    padding: 2px 5px;
+    color: #111;
+    background-color: #ffd65c;
+    font: 13px monospace;
+    max-width: 260px;
+    overflow-wrap: anywhere;
+}
+
+.x-grid-cell.pve-ble-raw {
+    overflow: visible;
+    vertical-align: top;
+}
+
+.pve-ble-raw > .x-grid-cell-inner {
+    position: sticky;
+    top: 0;
+}
+
 .pve-itype-fa > .x-grid-cell-inner {
     padding-left: 3px;
 }
