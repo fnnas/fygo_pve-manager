@@ -385,6 +385,20 @@ Ext.define('PVE.qemu.Board', {
                     allowed ? 'plus' : 'microchip');
             };
             if (d.type === 'qemu-xhci') {
+                // Wi-Fi shares the PCI slot, not the USB bus. Keep it at the same depth as xHCI.
+                const slot = d.fixed && d.wirelessSlot;
+                if (slot && rows[slot.id] && config[slot.id]) {
+                    const radio = PVE.Parser.parsePropertyString(config[slot.id]);
+                    if (radio?.chip?.endsWith('e')) {
+                        const addr = d.addr.split('.')[0] + '.' + slot.function;
+                        const original = rows[slot.id];
+                        view.originalBoardRows[slot.id] = original;
+                        rows[slot.id] = {
+                            ...original, group: 10, order: ++order,
+                            renderer: (value) => original.renderer(value) + ' · PCI 00:' + Ext.htmlEncode(addr),
+                        };
+                    }
+                }
                 for (const [key] of free.usb.filter(([id]) => id.startsWith(d.id + ':'))) {
                     const port = key.split(':')[1];
                     attach('usbdisk', key, 'USB · ' + gettext('Port') + ' ' + port, port);

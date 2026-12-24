@@ -394,6 +394,23 @@ Ext.define('PVE.qemu.HardwareView', {
                 header: gettext('Serial Port') + ' (' + confid + ')',
             };
         }
+        for (let i = 0; i < PVE.Utils.hardware_counts.wlan; i++) {
+            const id = 'wlan' + i;
+            rows[id] = {
+                group: 31, order: 12 + i, iconCls: 'wifi',
+                editor: caps.vms['VM.Config.Network'] ? 'PVE.qemu.WirelessEdit' : undefined,
+                never_delete: !caps.vms['VM.Config.Network'],
+                header: gettext('Wireless Adapter') + ' (' + id + ')',
+                renderer: (value) => {
+                    if (!value) {
+                        return '';
+                    }
+                    const net = PVE.Parser.parsePropertyString(value);
+                    return Ext.htmlEncode('RTL' + net.chip.toUpperCase() + ', ' + net.bridge +
+                        (net.rate ? ', ' + net.rate + ' MB/s' : ''));
+                },
+            };
+        }
         for (const [type, name] of [
             ['thunderbolt', gettext('Thunderbolt Controller')],
             ['tbdock', gettext('Thunderbolt Dock')],
@@ -900,6 +917,7 @@ Ext.define('PVE.qemu.HardwareView', {
             me.down('#addUPS').setDisabled(noVMConfigHWTypePerm || isAtLimit('ups'));
             me.down('#addAudio').setDisabled(noVMConfigHWTypePerm || isAtLimit('audio'));
             me.down('#addSerial').setDisabled(noVMConfigHWTypePerm || isAtLimit('serial'));
+            me.down('#addWlan').setDisabled(noVMConfigNetPerm || isAtLimit('wlan'));
             me.down('#addNet').setDisabled(noVMConfigNetPerm || isAtLimit('net'));
             me.down('#addRng').setDisabled(noVMConfigHWTypePerm || isAtLimit('rng'));
             efidisk_menuitem.setDisabled(noVMConfigDiskPerm || isAtLimit('efidisk'));
@@ -1023,6 +1041,13 @@ Ext.define('PVE.qemu.HardwareView', {
                                 iconCls: 'fa fa-fw fa-exchange black',
                                 disabled: !caps.vms['VM.Config.Network'],
                                 handler: editorFactory('NetworkEdit'),
+                            },
+                            {
+                                text: gettext('Wireless Adapter'),
+                                itemId: 'addWlan',
+                                iconCls: 'fa fa-fw fa-wifi',
+                                disabled: !caps.vms['VM.Config.Network'],
+                                handler: editorFactory('WirelessEdit'),
                             },
                             PVE.qemu.BoardEdit.menu(me),
                             efidisk_menuitem,

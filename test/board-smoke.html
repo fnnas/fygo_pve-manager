@@ -155,7 +155,7 @@ Ext.onReady(()=>{
  const ecInputs=JSON.parse(b.decode(saved.params.superio));
  assert(ecInputs['fan2-rpm']===2150&&ecInputs['vin1-mv']===975&&!saved.params.components,'EC inputs');
  const hw=Ext.create('PVE.qemu.HardwareSimulation',{renderTo:Ext.getBody(),baseUrl:'/hardware',width:900,height:430});
- assert(hw.items.getCount()===3,'simulation');
+ assert(hw.items.getCount()===5,'simulation');
  const reset=hw.down('#restoreAll');
  reset.handler();
  assert(calls.some(o=>o.url==='/hardware/components/all/action'&&o.params.action==='restore'),'runtime');

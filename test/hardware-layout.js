@@ -140,6 +140,15 @@ function testHardwareLayout(grid, entries) {
             check(keys.includes(key), 'missing row ' + key);
         }
     }
+    const mini = { machine: 'azw-me-mini-v1-0', wlan0: 'family=rtw88,chip=8822ce,bridge=vmbr0' };
+    keys = load(mini);
+    consecutive(keys, 'board-xhci-tb', 'port-usbdisk-xhci-tb:1', 'port-usbdisk-xhci-tb:2',
+        'port-usbdisk-xhci-tb:3', 'port-usbdisk-xhci-tb:4');
+    consecutive(keys, 'board-xhci', 'board-fnoscheck', 'port-usbdisk-xhci:3', 'port-usbdisk-xhci:4', 'wlan0');
+    check(grid.rows.wlan0.renderer(mini.wlan0).includes('00:14.3'), 'integrated Wi-Fi position');
+    const usbRadio = mini.wlan0.replace('8822ce', '8822cu');
+    load({ ...mini, wlan0: usbRadio });
+    check(!grid.rows.wlan0.renderer(usbRadio).includes('00:14.3'), 'USB radio keeps normal location');
     const components = board.encode(
         JSON.stringify([
             { id: 'addon', type: 'pcie-ahci', bus: 'spare', ports: [7, 6] },
