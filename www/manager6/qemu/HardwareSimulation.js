@@ -356,8 +356,12 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 { text: gettext('Value'), dataIndex: 'value' },
             ],
         });
+        const canEditWifi = !!Ext.state.Manager.get('GuiCap').vms['VM.Config.Network'];
+        const adapter = Ext.create('Ext.form.field.ComboBox', {
+            width: 105, editable: false, queryMode: 'local', store: [],
+        });
         const radios = Ext.create('Ext.data.Store', {
-            fields: ['adapter', 'ssid', 'bssid', 'security', 'channel', 'rssi'],
+            fields: ['ssid', 'bssid', 'security', 'channel', 'rssi', 'password', 'hidden', 'connected'],
         });
         const strength = Ext.create('Ext.form.field.Number', {
             value: -50, minValue: -100, maxValue: -1, allowDecimals: false, allowBlank: false,
@@ -367,46 +371,197 @@ Ext.define('PVE.qemu.HardwareSimulation', {
             minValue: -100, maxValue: -1, value: -50, width: 180, disabled: true,
         });
         const wifiError = (msg) => Ext.Msg.alert(gettext('Error'), msg);
+        let air = {};
+        let loadingAir = false;
         let radioSeq = 0;
-        const reloadRadios = () => {
-            const seq = ++radioSeq;
-            request('/wireless', 'GET', {}, (data) => {
-                if (seq === radioSeq) {
-                    radios.loadData(Object.entries(data).flatMap(([adapter, aps]) =>
-                        aps.map((ap) => ({ ...ap, adapter }))));
+        const showRadio = () => {
+            const id = adapter.getValue();
+            const aps = air[id] || [];
+            const current = aps.find((ap) => ap.connected);
+            wifi.down('#association').setText(current
+                ? gettext('Connected') + ': ' + text(current.ssid) + ' (' + text(current.bssid) + ')'
+                : id ? gettext('Disconnected') : gettext('No data'));
+            wifi.down('#add').setDisabled(!canEditWifi || !id || aps.length >= 32);
+            wifi.down('#restore').setDisabled(!canEditWifi || !id);
+            const selected = wifi.getSelection()[0];
+            const value = strength.getValue();
+            radios.loadData(aps);
+            if (selected) {
+                const match = radios.findRecord('bssid', selected.get('bssid'), 0, false, true, true);
+                if (match) {
+                    wifi.getSelectionModel().select(match);
+                    if (value !== selected.get('rssi')) {
+                        strength.setValue(value);
+                    }
                 }
-            }, wifiError);
+            }
         };
-        const updateRadio = (restore) => {
-            const entry = wifi.getSelection()[0];
-            if (!entry || (!restore && !strength.isValid())) {
+        const reloadRadios = (force = false) => {
+            if (loadingAir && !force) {
                 return;
             }
-            const { adapter, bssid } = entry.data;
-            request('/wireless', 'PUT', restore ? { adapter, restore: 1 } :
-                { adapter, bssid, rssi: strength.getValue() }, reloadRadios, wifiError);
+            loadingAir = true;
+            const seq = ++radioSeq;
+            request('/wireless', 'GET', {}, (data) => {
+                if (seq !== radioSeq) {
+                    return;
+                }
+                loadingAir = false;
+                const ids = Object.keys(data).sort();
+                const id = adapter.getValue();
+                const changed = JSON.stringify(air[id]) !== JSON.stringify(data[id]);
+                if (ids.join() !== Object.keys(air).sort().join()) {
+                    adapter.setStore(ids);
+                    adapter.setValue(ids.includes(id) ? id : ids[0] || null);
+                }
+                air = data;
+                if (force || changed || id !== adapter.getValue()) {
+                    showRadio();
+                }
+            }, (msg) => {
+                if (seq === radioSeq) {
+                    loadingAir = false;
+                    air = {};
+                    adapter.setStore([]);
+                    adapter.setValue(null);
+                    showRadio();
+                    wifi.down('#association').setText(msg);
+                }
+            });
+        };
+        const updateRadio = (params, dialog) => {
+            dialog?.setLoading(true);
+            request('/wireless', 'PUT', params, () => {
+                dialog?.close();
+                reloadRadios(true);
+            }, (msg) => {
+                dialog?.setLoading(false);
+                wifiError(msg);
+            });
+        };
+        const editHotspot = (record) => {
+            const id = adapter.getValue();
+            if (!canEditWifi || !id) {
+                return;
+            }
+            let n = 1;
+            let mac;
+            do {
+                mac = '02:88:00:00:00:' + (n++).toString(16).padStart(2, '0');
+            } while (air[id].some((ap) => ap.bssid.toLowerCase() === mac));
+            const api = PVE.qemu.WirelessEdit;
+            let chip;
+            let mode = record?.get('security') || 'open';
+            const ap = record?.data || { bssid: mac, security: 'open', rssi: -50, channel: 6 };
+            const password = Ext.create('Ext.form.field.Text', {
+                fieldLabel: gettext('Password'), name: 'password', value: ap.password,
+                allowBlank: true, disabled: ap.security === 'open', emptyText: 'password12345', maxLength: 63,
+                validator: (v) => api.validPassword(v, mode),
+            });
+            const form = Ext.create('Ext.form.Panel', {
+                bodyPadding: 10, border: false, defaults: { anchor: '100%', allowBlank: false },
+                items: [
+                    { xtype: 'textfield', name: 'ssid', fieldLabel: 'SSID', value: ap.ssid,
+                        validator: (v) => new TextEncoder().encode(v).length <= 32 || gettext('Maximum 32 bytes') },
+                    { xtype: 'textfield', name: 'bssid', fieldLabel: 'BSSID', value: ap.bssid,
+                        validator: (v) => api.validBssid(v, (air[id] || [])
+                            .filter((item) => !record || item.bssid !== ap.bssid).map((item) => item.bssid)) },
+                    { xtype: 'numberfield', name: 'channel', fieldLabel: gettext('Channel'),
+                        minValue: 1, maxValue: 165, allowDecimals: false, value: ap.channel,
+                        validator: (v) => api.validChannel(v, chip) },
+                    { xtype: 'numberfield', name: 'rssi', fieldLabel: 'RSSI (dBm)',
+                        minValue: -100, maxValue: -1, allowDecimals: false, value: ap.rssi },
+                    { xtype: 'proxmoxKVComboBox', name: 'security', fieldLabel: gettext('Security'),
+                        comboItems: PVE.qemu.WirelessEdit.modes.map((v) => [v, v === 'mixed' ? 'WPA2/WPA3' : v.toUpperCase()]),
+                        value: ap.security, listeners: { change: (_field, v) => {
+                            mode = v;
+                            password.setDisabled(v === 'open');
+                            password.validate();
+                        } } },
+                    password,
+                    { xtype: 'checkbox', name: 'hidden', fieldLabel: gettext('Hidden'), checked: !!ap.hidden },
+                ],
+            });
+            const dialog = Ext.create('Ext.window.Window', {
+                title: gettext('Simulated hotspots') + ' - ' + id,
+                modal: true, width: 430, layout: 'fit', items: [form],
+                buttons: [{ text: gettext('Apply'), handler: () => {
+                    if (!form.isValid()) {
+                        return;
+                    }
+                    const values = form.getForm().getFieldValues();
+                    if (!values.password || values.security === 'open') {
+                        delete values.password;
+                    }
+                    const hotspot = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(values))));
+                    updateRadio(record ? { adapter: id, action: 'edit', bssid: ap.bssid, hotspot }
+                        : { adapter: id, action: 'add', hotspot }, dialog);
+                } }],
+            });
+            dialog.show();
+            dialog.setLoading(true);
+            Proxmox.Utils.API2Request({
+                url: me.baseUrl.replace(/\/hardware$/u, '/config'), method: 'GET', params: { current: 1 },
+                success: ({ result }) => {
+                    if (!dialog.destroyed) {
+                        chip = PVE.Parser.parsePropertyString(result.data[id] || '').chip;
+                        dialog.setLoading(false);
+                        form.getForm().findField('channel').validate();
+                    }
+                },
+                failure: (res) => {
+                    if (!dialog.destroyed) {
+                        dialog.close();
+                        wifiError(res.htmlStatus);
+                    }
+                },
+            });
         };
         const wifi = Ext.create('Ext.grid.Panel', {
             title: gettext('Wireless Adapter'), store: radios,
             tbar: [
-                { text: gettext('Reload'), handler: reloadRadios },
+                adapter, { text: gettext('Reload'), handler: () => reloadRadios(true) },
+                { itemId: 'add', text: gettext('Add'), disabled: true, handler: () => editHotspot() },
+                { itemId: 'edit', text: gettext('Edit'), disabled: true, handler: () => editHotspot(wifi.getSelection()[0]) },
+                { itemId: 'remove', text: gettext('Remove'), disabled: true, handler: () => {
+                    const { ssid, bssid } = wifi.getSelection()[0].data;
+                    const id = adapter.getValue();
+                    Ext.Msg.confirm(gettext('Remove'), text(ssid) + ' (' + text(bssid) + ')?', (answer) => {
+                        if (answer === 'yes') {
+                            updateRadio({ adapter: id, action: 'remove', bssid });
+                        }
+                    });
+                } },
+                { itemId: 'restore', text: gettext('Restore defaults'), disabled: true,
+                    handler: () => updateRadio({ adapter: adapter.getValue(), restore: 1 }) },
+                { xtype: 'tbtext', itemId: 'association', text: '—' },
+            ],
+            bbar: [
                 'RSSI (dBm)', slider, strength,
-                { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => updateRadio(false) },
-                { itemId: 'restore', text: gettext('Restore defaults'), disabled: true, handler: () => updateRadio(true) },
+                { itemId: 'apply', text: gettext('Apply'), disabled: true, handler: () => {
+                    if (strength.isValid()) {
+                        updateRadio({ adapter: adapter.getValue(), bssid: wifi.getSelection()[0].get('bssid'),
+                            rssi: strength.getValue() });
+                    }
+                } },
             ],
             columns: [
-                { text: gettext('Device'), dataIndex: 'adapter', width: 100, renderer: text },
-                { text: 'SSID', dataIndex: 'ssid', flex: 1, renderer: text },
+                { text: 'SSID', dataIndex: 'ssid', flex: 1, minWidth: 140, renderer: text },
+                { text: gettext('Status'), dataIndex: 'connected', width: 95,
+                    renderer: (v) => v ? gettext('Connected') : '' },
                 { text: 'BSSID', dataIndex: 'bssid', width: 165, renderer: text },
-                { text: gettext('Channel'), dataIndex: 'channel' },
+                { text: gettext('Channel'), dataIndex: 'channel', width: 80 },
                 { text: gettext('Security'), dataIndex: 'security', renderer: text },
+                { text: gettext('Password'), dataIndex: 'password', width: 175,
+                    renderer: (v, meta, row) => row.get('security') === 'open' ? '—' : text(v || '••••••••') },
+                { text: gettext('Hidden'), dataIndex: 'hidden', width: 75, renderer: Proxmox.Utils.format_boolean },
                 { text: 'RSSI (dBm)', dataIndex: 'rssi' },
             ],
             listeners: {
-                activate: reloadRadios,
+                itemdblclick: (_view, row) => editHotspot(row),
                 selectionchange: (_model, rows) => {
-                    const disabled = !rows.length || !Ext.state.Manager.get('GuiCap').vms['VM.Config.Network'];
-                    for (const field of [slider, strength, wifi.down('#apply'), wifi.down('#restore')]) {
+                    const disabled = !rows.length || !canEditWifi;
+                    for (const field of [slider, strength, wifi.down('#apply'), wifi.down('#edit'), wifi.down('#remove')]) {
                         field.setDisabled(disabled);
                     }
                     if (rows.length) {
@@ -414,6 +569,10 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                     }
                 },
             },
+        });
+        me.mon(adapter, 'select', () => {
+            wifi.getSelectionModel().deselectAll();
+            showRadio();
         });
         me.mon(slider, 'change', (_field, value) => strength.setValue(value));
         me.mon(strength, 'change', (field, value) => {
@@ -736,7 +895,13 @@ Ext.define('PVE.qemu.HardwareSimulation', {
                 loadLinks();
                 return;
             }
-            if (me.getActiveTab() === wifi || me.getActiveTab() === bt) {
+            if (me.getActiveTab() === wifi) {
+                if (me.isVisible()) {
+                    reloadRadios();
+                }
+                return;
+            }
+            if (me.getActiveTab() === bt) {
                 return;
             }
             if (me.destroyed || !me.isVisible(true)) {
