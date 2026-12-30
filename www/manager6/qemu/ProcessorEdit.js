@@ -324,6 +324,7 @@ Ext.define('PVE.qemu.ProcessorEdit', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me);
 
         me.load({
             success: function (response, options) {
@@ -367,6 +368,7 @@ Ext.define('PVE.qemu.ProcessorEdit', {
                     me.setValues(data);
                     ipanel.setArch(arch);
                     ipanel.setKvm(data.kvm);
+                    PVE.qemu.GroupPolicy.trackChanges(me);
                 };
                 if (data.machine && data.coretemp === undefined && arch === 'x86_64') {
                     PVE.qemu.Board.load(me.nodename, loadCPU);

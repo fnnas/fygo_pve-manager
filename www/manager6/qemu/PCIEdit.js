@@ -693,6 +693,7 @@ Ext.define('PVE.qemu.PCIEdit', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me, 'pci');
 
         me.load({
             success: ({ result }) => ipanel.setVMConfig(result.data),

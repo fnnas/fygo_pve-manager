@@ -171,6 +171,7 @@ Ext.define('PVE.qemu.USBEdit', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me, 'usb');
 
         me.load({
             success: function (response, options) {

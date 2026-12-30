@@ -95,5 +95,6 @@ Ext.define('PVE.window.HDResize', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me);
     },
 });

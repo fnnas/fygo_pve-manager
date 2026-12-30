@@ -1162,6 +1162,7 @@ Ext.define('PVE.qemu.HardwareView', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me);
 
         me.boardEditor = editorFactory;
         // Leave the normal column width alone unless there are nested rows to show.

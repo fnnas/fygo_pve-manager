@@ -156,6 +156,16 @@ Ext.define('PVE.dc.Config', {
             );
         }
 
+        if (caps.access?.['fygo-limits']) {
+            me.items.push({
+                xtype: 'pveCustomLimits',
+                title: gettext('Custom Limits'),
+                groups: caps.dc['Sys.Audit'] ? ['permissions'] : [],
+                iconCls: 'fa fa-sliders',
+                itemId: 'custom-limits',
+            });
+        }
+
         me.items.push({
             xtype: 'pveUserView',
             groups: ['permissions'],

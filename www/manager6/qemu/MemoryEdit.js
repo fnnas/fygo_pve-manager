@@ -205,6 +205,7 @@ Ext.define('PVE.qemu.MemoryEdit', {
         });
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me);
 
         me.load({
             success: function (response, options) {
@@ -219,6 +220,7 @@ Ext.define('PVE.qemu.MemoryEdit', {
                 };
 
                 ipanel.setValues(values);
+                PVE.qemu.GroupPolicy.trackChanges(me);
             },
         });
     },

@@ -14,6 +14,7 @@ JSSRC= 							\
 	locale/CustomMachine.js				\
 	locale/Wireless.js				\
 	locale/Thunderbolt.js				\
+	locale/CustomLimits.js				\
 	locale/Battery.js				\
 	locale/UPS.js					\
 	locale/VFIODisplay.js				\
@@ -65,6 +66,8 @@ JSSRC= 							\
 	form/FirewallPolicySelector.js			\
 	form/GlobalSearchField.js			\
 	form/GroupSelector.js				\
+	qemu/CustomLimitErrors.js			\
+	qemu/GroupPolicy.js				\
 	form/GuestIDSelector.js				\
 	form/HashAlgorithmSelector.js			\
 	form/HotplugFeatureSelector.js			\
@@ -196,6 +199,7 @@ JSSRC= 							\
 	dc/Cluster.js					\
 	dc/ClusterEdit.js				\
 	dc/CmdMenu.js					\
+	dc/CustomLimits.js				\
 	dc/Config.js					\
 	dc/CorosyncLinkEdit.js				\
 	dc/CPUTypeEdit.js				\

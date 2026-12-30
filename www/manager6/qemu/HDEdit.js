@@ -1223,6 +1223,7 @@ Ext.define('PVE.qemu.HDEdit', {
         me.items = [ipanel];
 
         me.callParent();
+        PVE.qemu.GroupPolicy.attach(me);
         /* 'data' is assigned an empty array in same file, and here we
          * use it like an object
          */

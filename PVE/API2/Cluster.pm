@@ -1019,6 +1019,10 @@ __PACKAGE__->register_method({
     parameters => {
         additionalProperties => 0,
         properties => {
+            'guest-type' => {
+                type => 'string', optional => 1, enum => ['qemu', 'lxc'],
+                description => 'Guest type for VM ID selection.',
+            },
             vmid => get_standard_option('pve-vmid', {
                     optional => 1,
             }),
@@ -1034,16 +1038,22 @@ __PACKAGE__->register_method({
         my $vmlist = PVE::Cluster::get_vmlist() || {};
         my $idlist = $vmlist->{ids} || {};
 
-        if (my $vmid = $param->{vmid}) {
-            return $vmid if !defined($idlist->{$vmid});
-            raise_param_exc({ vmid => "VM $vmid already exists" });
-        }
-
         my $dc_conf = PVE::Cluster::cfs_read_file('datacenter.cfg');
         my $next_id = $dc_conf->{'next-id'} // {};
 
         my $lower = $next_id->{lower} // 100;
         my $upper = $next_id->{upper} // (1000 * 1000); # note, lower than the schema-maximum
+
+        my $env = PVE::RPCEnvironment::get();
+        if (($param->{'guest-type'} // 'qemu') eq 'qemu' && $env->can('vm_group_policies')) {
+            my $id = PVE::GroupPolicy::next_id($env, $idlist, $param->{vmid}, $lower, $upper);
+            return $id if defined($id);
+        }
+
+        if (my $vmid = $param->{vmid}) {
+            return $vmid if !defined($idlist->{$vmid});
+            raise_param_exc({ vmid => "VM $vmid already exists" });
+        }
 
         for (my $i = $lower; $i < $upper; $i++) {
             return $i if !defined($idlist->{$i});
