@@ -289,6 +289,7 @@ JSSRC= 							\
 	qemu/CreateWizard.js				\
 	qemu/DisplayEdit.js				\
 	qemu/NVMeEdit.js					\
+	qemu/ThunderboltDockNIC.js			\
 	qemu/ThunderboltEdit.js				\
 	qemu/WirelessEdit.js				\
 	qemu/ThunderboltPeerEdit.js			\

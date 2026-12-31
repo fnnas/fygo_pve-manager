@@ -1,6 +1,12 @@
 (() => {
     const translations = {
         zh_CN: {
+            'Dock network adapter': '坞内网卡',
+            'No bridge': '空接',
+            'Dock not attached': '扩展坞未接入',
+            'Network cable disconnected': '网线已断开',
+            'Disconnect network cable': '断开网线',
+            'Thunderbolt display is disconnected': '雷电副屏已断开',
             'Host bridge is unavailable': '宿主机网桥不可用',
             'Waiting for peer': '等待对端启动',
             'Not running': '未运行',
@@ -101,6 +107,12 @@
             'Direct PCIe connection': '直接连接 PCIe',
         },
         zh_TW: {
+            'Dock network adapter': '擴充基座網路卡',
+            'No bridge': '未接網路橋接器',
+            'Dock not attached': '擴充基座未接入',
+            'Network cable disconnected': '網路線已斷開',
+            'Disconnect network cable': '斷開網路線',
+            'Thunderbolt display is disconnected': '雷電副螢幕已斷開',
             'Host bridge is unavailable': '主機網路橋接無法使用',
             'Waiting for peer': '等待對端啟動',
             'Not running': '未執行',

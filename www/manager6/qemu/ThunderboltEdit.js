@@ -187,12 +187,15 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                     }
                     return { [me.confid]: PVE.Parser.printPropertyString(host, 'model') };
                 }
+                const dock = PVE.qemu.ThunderboltDockNIC.values(values);
                 if (!values.connection || values.connection === 'unbound') {
-                    return { [me.confid]: 'disconnected=1' };
+                    dock.disconnected = 1;
+                    return { [me.confid]: PVE.Parser.printPropertyString(dock) };
                 }
                 const [host, port] = values.connection.split(':');
                 const target = /^tbdock/.test(host) ? 'parent' : 'host';
-                const dock = { [target]: host, port };
+                dock[target] = host;
+                dock.port = port;
                 if (values.disconnected) {
                     dock.disconnected = 1;
                 }
@@ -222,6 +225,7 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                                   ),
                               },
                           },
+                          ...PVE.qemu.ThunderboltDockNIC.fields(me),
                       ]
                     : [
                           {
@@ -363,6 +367,7 @@ Ext.define('PVE.qemu.ThunderboltEdit', {
                     const disconnect = panel.down('field[name=disconnected]');
                     disconnect.setDisabled(connection === 'unbound');
                     disconnect.setValue(!!upstream && PVE.Parser.parseBoolean(value.disconnected));
+                    PVE.qemu.ThunderboltDockNIC.load(me, panel, value);
                 } else {
                     const value = PVE.Parser.parsePropertyString(config[me.confid], 'model');
                     field.setValue(value.model ?? 'usb4-generic');

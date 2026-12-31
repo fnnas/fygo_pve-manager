@@ -422,6 +422,7 @@ Ext.define('PVE.qemu.Board', {
                 }
             }
         }
+        PVE.qemu.ThunderboltDockNIC.hardware(view, config, links, add);
         view.hardwareLayout = this.hardwareLayout(config, devices, links);
     },
 });
