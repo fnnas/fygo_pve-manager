@@ -130,8 +130,24 @@ Ext.define('PVE.qemu.Config', {
                         text: gettext('Remove'),
                         itemId: 'removeBtn',
                         disabled: !caps.vms['VM.Allocate'],
-                        handler: function () {
+                        handler: async function () {
+                            let links;
+                            try {
+                                ({ links } = await PVE.qemu.ThunderboltPeerEdit.request(base_url + '/tbpeer'));
+                            } catch (error) {
+                                Ext.Msg.alert(gettext('Error'), Ext.htmlEncode(error.message));
+                                return;
+                            }
+                            const affected = links.filter(link => link.remote || link.restricted || link.state === 'missing');
+                            if (affected.some(link => link.restricted || link.canRemove === 0)) {
+                                Ext.Msg.alert(gettext('Error'), gettext('Remove the Thunderbolt VM links first or obtain permission on both VMs'));
+                                return;
+                            }
+                            const notice = affected.length ? '<br>' + gettext('Thunderbolt links to remove') + '<br>' +
+                                affected.map(link => link.remote ? PVE.qemu.ThunderboltPeerEdit.renderPeer(link.value) :
+                                    PVE.qemu.ThunderboltPeerEdit.status(link.state)).join('<br>') : '';
                             Ext.create('PVE.window.SafeDestroyGuest', {
+                                note: gettext('Referenced disks will always be destroyed.') + notice,
                                 url: base_url,
                                 item: {
                                     type: 'VM',

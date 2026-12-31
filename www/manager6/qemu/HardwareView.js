@@ -429,7 +429,7 @@ Ext.define('PVE.qemu.HardwareView', {
                     header: name + ' (' + confid + ')',
                     renderer:
                         type === 'tbpeer'
-                            ? PVE.qemu.ThunderboltPeerEdit.renderPeer
+                            ? (value) => PVE.qemu.ThunderboltPeerEdit.renderPeer(value, me.peerStates?.[confid])
                             : type === 'tbdock'
                             ? (value) => {
                                   const dock = PVE.Parser.parsePropertyString(value);
@@ -556,6 +556,9 @@ Ext.define('PVE.qemu.HardwareView', {
         let run_editor = function () {
             let rec = sm.getSelection()[0];
             if (!rec || !rows[rec.data.key]?.editor) {
+                return;
+            }
+            if (rec.data.delete && /^tbpeer[0-3]$/.test(rec.data.key)) {
                 return;
             }
             let rowdef = rows[rec.data.key];
@@ -773,6 +776,13 @@ Ext.define('PVE.qemu.HardwareView', {
                 if (this.text === this.altText) {
                     warn = gettext('Are you sure you want to detach entry {0}');
                 }
+                if (/^tbpeer[0-3]$/.test(rec.data.key)) {
+                    const value = rec.data.pending || rec.data.value;
+                    if (value && PVE.Parser.parsePropertyString(value).vmid) {
+                        return gettext('Remove the Thunderbolt bridge on both VMs?') +
+                            '<br>' + PVE.qemu.ThunderboltPeerEdit.renderPeer(value);
+                    }
+                }
                 let rendered = me.renderKey(rec.data.key, {}, rec);
                 let msg = Ext.String.format(warn, `'${rendered}'`);
 
@@ -784,8 +794,8 @@ Ext.define('PVE.qemu.HardwareView', {
             handler: function (btn, e, rec) {
                 if (/^tbpeer[0-3]$/.test(rec.data.key)) {
                     me.setLoading(true);
-                    PVE.qemu.ThunderboltPeerEdit.removePair(nodename, vmid, rec.data.key,
-                        me.getObjectValue(rec.data.key, '', true))
+                    PVE.qemu.ThunderboltPeerEdit.change(nodename, vmid, rec.data.key,
+                        rec.data.pending || rec.data.value)
                         .catch((error) => Ext.Msg.alert(gettext('Error'), Ext.htmlEncode(error.message)))
                         .finally(() => {
                             if (!me.destroyed) {
@@ -838,6 +848,18 @@ Ext.define('PVE.qemu.HardwareView', {
 
         let revert_btn = new PVE.button.PendingRevert({
             apiurl: '/api2/extjs/' + baseurl,
+        });
+
+        const revertSingle = revert_btn.handler;
+        revert_btn.setHandler(function (button, event) {
+            const data = me.getSelectionModel().getSelection()[0]?.data;
+            if (!/^tbpeer[0-3]$/.test(data?.key)) {
+                return revertSingle.call(revert_btn, button, event);
+            }
+            PVE.qemu.ThunderboltPeerEdit.change(
+                nodename, vmid, data.key, data.pending || data.value, true,
+            ).catch((error) => Ext.Msg.alert(gettext('Error'), Ext.htmlEncode(error.message)))
+                .finally(() => { if (!me.destroyed) { me.reload(); } });
         });
 
         let efidisk_menuitem = Ext.create('Ext.menu.Item', {
@@ -987,7 +1009,11 @@ Ext.define('PVE.qemu.HardwareView', {
             reassign_menuitem.setDisabled(pending || isEfi || tpmMoveable);
             resize_menuitem.setDisabled(pending || !isUsedDisk);
 
-            revert_btn.setDisabled(!pending);
+            revert_btn.setDisabled(
+                /^tbpeer[0-3]$/.test(key)
+                    ? noVMConfigHWTypePerm || !me.peerRevert?.[key]
+                    : !pending,
+            );
         };
 
         let editorFactory = (classPath, extraOptions) => {
@@ -1191,6 +1217,30 @@ Ext.define('PVE.qemu.HardwareView', {
         });
         me.on('activate', me.rstore.startUpdate, me.rstore);
         me.on('destroy', me.rstore.stopUpdate, me.rstore);
+        PVE.qemu.ThunderboltPeerEdit.watch(
+            me,
+            `/nodes/${nodename}/qemu/${vmid}/tbpeer`,
+            (info) => {
+                const states = {};
+                const revert = {};
+                for (const link of info?.links || []) {
+                    const record = me.rstore.getById(link.id)?.data;
+                    if (!record || (!link.restricted && link.value !== (record.pending || record.value))) {
+                        continue;
+                    }
+                    states[link.id] = link.state;
+                    revert[link.id] = !!link.canRevert && link.canRemove !== 0;
+                }
+                if (!Ext.Object.equals(me.peerStates || {}, states) ||
+                    !Ext.Object.equals(me.peerRevert || {}, revert)) {
+                    me.peerStates = states;
+                    me.peerRevert = revert;
+                    me.getView().refresh();
+                    set_button_status();
+                }
+            },
+            () => !!counts.tbpeer,
+        );
 
         me.mon(me.getStore(), 'datachanged', set_button_status, me);
 

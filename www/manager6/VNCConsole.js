@@ -60,7 +60,10 @@ Ext.define('PVE.qemu.SecondaryMonitor', {
                 failure: (response) => {
                     if (!stopped) {
                         image.hidden = true;
-                        status.textContent = response.result?.message || gettext('Waiting for secondary monitor');
+                        const message = response.result?.message;
+                        status.textContent = message?.trim() === 'Thunderbolt display is disconnected'
+                            ? gettext('Thunderbolt display is disconnected')
+                            : message || gettext('Waiting for secondary monitor');
                     }
                 },
                 callback: () => {
